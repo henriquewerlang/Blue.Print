@@ -112,6 +112,10 @@ type
     procedure WhenTheArrayTypeIsAnEnumeratorMustLoadTheValuesHasExpected;
     [Test]
     procedure OnlyPublishedPropertiesMustBeDeserialized;
+    [Test]
+    procedure WhenDeserializingAnObjectValueMustCreateTheInstanceHasExpected;
+    [Test]
+    procedure MustLoadAllPropertiesFromThePropertyObjectField;
   end;
 
   TConverterMock = class(TInterfacedObject, IBluePrintConverter)
@@ -508,6 +512,23 @@ begin
   Value.Free;
 end;
 
+procedure TBluePrintSerializerTest.MustLoadAllPropertiesFromThePropertyObjectField;
+begin
+  FMockObject := TMockObject.Create;
+  var MockObject := TMockObject.Create;
+  MockObject.AddProperty('Field').Value := TMockConvertedValue.Create('abc');
+
+  FMockObject.AddProperty('Field').Value := MockObject;
+
+  var Value := Deserialize<TMyClassWithObjectProperty>;
+
+  Assert.AreEqual('abc', Value.Field.Field);
+
+  Value.Field.Free;
+
+  Value.Free;
+end;
+
 procedure TBluePrintSerializerTest.MustLoadTheArrayItemsHasExpected;
 begin
   var MyClass := TMyClassWithArray.Create;
@@ -729,6 +750,20 @@ begin
   var Value := Deserialize<TMyClass>;
 
   Assert.IsNotNil(Value);
+
+  Value.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenDeserializingAnObjectValueMustCreateTheInstanceHasExpected;
+begin
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('Field').Value := TMockObject.Create;
+
+  var Value := Deserialize<TMyClassWithObjectProperty>;
+
+  Assert.IsNotNil(Value.Field);
+
+  Value.Field.Free;
 
   Value.Free;
 end;

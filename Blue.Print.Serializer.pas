@@ -1596,6 +1596,12 @@ function TBluePrintSerializer.DeserializePropertyValue(const Converter: IBluePri
 begin
   case PropertyType.TypeKind of
     tkArray, tkDynArray: Result := MakeArryValue;
+    tkClass:
+    begin
+      Result := PropertyType.AsInstance.MetaclassType.Create;
+
+      DeserializeProperties(Converter, Result, SerializedValue, PropertyType);
+    end;
     tkEnumeration: Result := GetEnumeratorValue;
     else Result := Converter.ConvertValue(SerializedValue);
   end;
