@@ -18,6 +18,7 @@ type
     function CreateMainObject(const RttiType: TRttiType): TValue;
     function CreateObject(const RttiType: TRttiType): TValue;
     function CreateValue(const Value: TValue): TValue;
+    function GetArrayItems(const SerializedValue: TValue): TArray<TValue>;
     function GetFields(const SerializedObject: TValue): TArray<TFieldInfo>;
     function LoadFromStream(const Stream: TStream): TValue;
     function SaveToStream(const SerializedObject: TValue): TStream;
@@ -75,6 +76,11 @@ begin
     tkFloat: Result := TJSONNumber.Create(Value.AsExtended);
     else raise EInvalidValue.Create;
   end;
+end;
+
+function TBluePrintJSONConverter.GetArrayItems(const SerializedValue: TValue): TArray<TValue>;
+begin
+
 end;
 
 function TBluePrintJSONConverter.GetFields(const SerializedObject: TValue): TArray<TFieldInfo>;

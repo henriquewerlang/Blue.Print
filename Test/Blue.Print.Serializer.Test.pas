@@ -104,6 +104,12 @@ type
     procedure WhenTheEnumeratorHasTheEnumValuAttributeMustLoadTheEnumeratorWithTheValueAsExpected;
     [Test]
     procedure IfTheEnumeratorValueIsInvalidMustRaiseAnError;
+    [Test]
+    procedure WhenThePropertyIsAnArrayTypeMustLoadTheItemsHasExpected;
+    [Test]
+    procedure TheArrayItemsValuesMustBeLoadedWithTheValuesHasExpected;
+    [Test]
+    procedure WhenTheArrayTypeIsAnEnumeratorMustLoadTheValuesHasExpected;
   end;
 
   TConverterMock = class(TInterfacedObject, IBluePrintConverter)
@@ -114,6 +120,7 @@ type
     function CreateMainObject(const RttiType: TRttiType): TValue;
     function CreateObject(const RttiType: TRttiType): TValue;
     function CreateValue(const Value: TValue): TValue;
+    function GetArrayItems(const SerializedValue: TValue): TArray<TValue>;
     function GetFields(const SerializedObject: TValue): TArray<TFieldInfo>;
     function GetMockObject(const SerializedObject: TValue): TMockObject;
     function GetMockValue(const Value: TValue): TMockValue;
@@ -251,8 +258,10 @@ type
   TMyClassWithArray = class
   private
     FMyArray: TArray<String>;
+    FMyEnumeratorArray: TArray<TMyClassWithEnumerator.Enumerator>;
   published
     property MyArray: TArray<String> read FMyArray write FMyArray;
+    property MyEnumeratorArray: TArray<TMyClassWithEnumerator.Enumerator> read FMyEnumeratorArray write FMyEnumeratorArray;
   end;
 
   TMyClassWithStoredProperty = class
@@ -626,6 +635,22 @@ begin
   FMockObject.Free;
 end;
 
+procedure TBluePrintSerializerTest.TheArrayItemsValuesMustBeLoadedWithTheValuesHasExpected;
+begin
+  var ArrayValue := TMockArray.Create;
+  ArrayValue.Items := [TMockConvertedValue.Create('a'), TMockConvertedValue.Create('b'), TMockConvertedValue.Create('c')];
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('MyArray').Value := ArrayValue;
+
+  var Value := Deserialize<TMyClassWithArray>;
+
+  Assert.AreEqual('a', Value.MyArray[0]);
+  Assert.AreEqual('b', Value.MyArray[1]);
+  Assert.AreEqual('c', Value.MyArray[2]);
+
+  Value.Free;
+end;
+
 procedure TBluePrintSerializerTest.TheEnumeratorNameMustBeCaseInsensitiveToLoadTheCorrectValue;
 begin
   FMockObject := TMockObject.Create;
@@ -729,6 +754,22 @@ begin
   Assert.IsTrue(Converter.MainObjectCalled);
 
   MyClass.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenTheArrayTypeIsAnEnumeratorMustLoadTheValuesHasExpected;
+begin
+  var ArrayValue := TMockArray.Create;
+  ArrayValue.Items := [TMockConvertedValue.Create('Value2'), TMockConvertedValue.Create('Value2'), TMockConvertedValue.Create('Value2')];
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('MyEnumeratorArray').Value := ArrayValue;
+
+  var Value := Deserialize<TMyClassWithArray>;
+
+  Assert.AreEqual(TMyClassWithEnumerator.Enumerator.Value2, Value.MyEnumeratorArray[0]);
+  Assert.AreEqual(TMyClassWithEnumerator.Enumerator.Value2, Value.MyEnumeratorArray[1]);
+  Assert.AreEqual(TMyClassWithEnumerator.Enumerator.Value2, Value.MyEnumeratorArray[2]);
+
+  Value.Free;
 end;
 
 procedure TBluePrintSerializerTest.WhenTheEnumeratorHasTheEnumValuAttributeMustLoadTheEnumeratorWithTheValueAsExpected;
@@ -836,6 +877,20 @@ begin
   Assert.AreEqual(TMockArray, Value.Properties[0].Value.ClassType);
 
   MyClass.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenThePropertyIsAnArrayTypeMustLoadTheItemsHasExpected;
+begin
+  var ArrayValue := TMockArray.Create;
+  ArrayValue.Items := [TMockConvertedValue.Create('a'), TMockConvertedValue.Create('b'), TMockConvertedValue.Create('c')];
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('MyArray').Value := ArrayValue;
+
+  var Value := Deserialize<TMyClassWithArray>;
+
+  Assert.AreEqual(3, Length(Value.MyArray));
+
+  Value.Free;
 end;
 
 procedure TBluePrintSerializerTest.WhenThePropertyIsAnObjectMustCreateTheObjectHasExpected;
@@ -977,6 +1032,15 @@ end;
 function TConverterMock.CreateValue(const Value: TValue): TValue;
 begin
   Result := TMockConvertedValue.Create(Value.ToString);
+end;
+
+function TConverterMock.GetArrayItems(const SerializedValue: TValue): TArray<TValue>;
+begin
+  var MockArray := SerializedValue.AsType<TMockArray>;
+  Result := nil;
+
+  for var ArrayItem in MockArray.Items do
+    Result := Result + [ArrayItem];
 end;
 
 function TConverterMock.GetFields(const SerializedObject: TValue): TArray<TFieldInfo>;

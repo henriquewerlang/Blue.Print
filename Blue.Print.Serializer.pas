@@ -42,6 +42,7 @@ type
     function CreateObject(const RttiType: TRttiType): TValue;
     function CreateValue(const Value: TValue): TValue;
     function ConvertValue(const SerializedValue: TValue): TValue;
+    function GetArrayItems(const SerializedValue: TValue): TArray<TValue>;
     function GetFields(const SerializedObject: TValue): TArray<TFieldInfo>;
     function LoadFromStream(const Stream: TStream): TValue;
     function SaveToStream(const SerializedObject: TValue): TStream;
@@ -1576,8 +1577,28 @@ function TBluePrintSerializer.DeserializePropertyValue(const Converter: IBluePri
       raise EInvalidEnumeratorName.Create(PropertyType);
   end;
 
+  function MakeArryValue: TValue;
+
+    function GetArrayItemType: TRttiType;
+    begin
+      if PropertyType is TRttiDynamicArrayType then
+        Result := TRttiDynamicArrayType(PropertyType).ElementType
+      else
+        Result := TRttiArrayType(PropertyType).ElementType;
+    end;
+
+  begin
+    var Items: TArray<TValue> := nil;
+
+    for var ArrayItem in Converter.GetArrayItems(SerializedValue) do
+      Items := Items + [DeserializePropertyValue(Converter, GetArrayItemType, ArrayItem)];
+
+    Result := TValue.FromArray(PropertyType.Handle, Items);
+  end;
+
 begin
   case PropertyType.TypeKind of
+    tkArray, tkDynArray: Result := MakeArryValue;
     tkEnumeration: Result := GetEnumeratorValue;
     else Result := Converter.ConvertValue(SerializedValue);
   end;
