@@ -96,6 +96,14 @@ type
     procedure WhenThePropertyHasTheFieldNameAttributeMustFindThePropertyByThisAttributeAndLoadTheValueHasExpected;
     [Test]
     procedure IfThePropertyForTheFieldDoesntExistsCantRaiseAnyError;
+    [Test]
+    procedure WhenThePropertyTypeIsAnEnumeratorMustLoadTheValueHasExpected;
+    [Test]
+    procedure TheEnumeratorNameMustBeCaseInsensitiveToLoadTheCorrectValue;
+    [Test]
+    procedure WhenTheEnumeratorHasTheEnumValuAttributeMustLoadTheEnumeratorWithTheValueAsExpected;
+    [Test]
+    procedure IfTheEnumeratorValueIsInvalidMustRaiseAnError;
   end;
 
   TConverterMock = class(TInterfacedObject, IBluePrintConverter)
@@ -367,9 +375,11 @@ function TBluePrintSerializerTest.Deserialize<T>: T;
 begin
   var Stream := TMockStream.Create(FMockObject);
 
-  Result := FSerializer.Deserialize(BLUE_PRINT_TEST_CONTENT, TypeInfo(T), Stream).AsType<T>;
-
-  Stream.Free;
+  try
+    Result := FSerializer.Deserialize(BLUE_PRINT_TEST_CONTENT, TypeInfo(T), Stream).AsType<T>;
+  finally
+    Stream.Free;
+  end;
 end;
 
 procedure TBluePrintSerializerTest.IfTheConverterDontExistsMustRaiseErrorWhenDeserializeAnValue;
@@ -379,6 +389,22 @@ begin
     begin
       FSerializer.Deserialize('invalid/content', nil, nil);
     end, EInvalidContentTypeForConverter);
+end;
+
+procedure TBluePrintSerializerTest.IfTheEnumeratorValueIsInvalidMustRaiseAnError;
+begin
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('MyEnumerator2').Value := TMockConvertedValue.Create('Invalid');
+
+  var Value: TMyClassWithEnumerator;
+
+  Assert.WillRaise(
+  procedure
+  begin
+    Value := Deserialize<TMyClassWithEnumerator>;
+  end, EInvalidEnumeratorName);
+
+  Value.Free;
 end;
 
 procedure TBluePrintSerializerTest.IfTheMainObjectIsAnObjectTypeMustDestroyTheInstanceAfterSerialize;
@@ -600,6 +626,18 @@ begin
   FMockObject.Free;
 end;
 
+procedure TBluePrintSerializerTest.TheEnumeratorNameMustBeCaseInsensitiveToLoadTheCorrectValue;
+begin
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('MyEnumerator').Value := TMockConvertedValue.Create('valuE3');
+
+  var Value := Deserialize<TMyClassWithEnumerator>;
+
+  Assert.AreEqual(TMyClassWithEnumerator.Enumerator.Value3, Value.MyEnumerator);
+
+  Value.Free;
+end;
+
 procedure TBluePrintSerializerTest.TheMainObjectMustBeSavedInTheStreamHasExpected;
 begin
   var Converter := TConverterMockMainObject.Create;
@@ -691,6 +729,18 @@ begin
   Assert.IsTrue(Converter.MainObjectCalled);
 
   MyClass.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenTheEnumeratorHasTheEnumValuAttributeMustLoadTheEnumeratorWithTheValueAsExpected;
+begin
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('MyEnumerator2').Value := TMockConvertedValue.Create('2');
+
+  var Value := Deserialize<TMyClassWithEnumerator>;
+
+  Assert.AreEqual(TMyClassWithEnumerator.Enumerator2.Value2, Value.MyEnumerator2);
+
+  Value.Free;
 end;
 
 procedure TBluePrintSerializerTest.WhenTheEnumeratorHasTheEnumValueAttributeMustLoadTheValueInTheAttribute;
@@ -821,6 +871,18 @@ begin
   MyClass.Field.Free;
 
   MyClass.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenThePropertyTypeIsAnEnumeratorMustLoadTheValueHasExpected;
+begin
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('MyEnumerator').Value := TMockConvertedValue.Create('Value2');
+
+  var Value := Deserialize<TMyClassWithEnumerator>;
+
+  Assert.AreEqual(TMyClassWithEnumerator.Enumerator.Value2, Value.MyEnumerator);
+
+  Value.Free;
 end;
 
 procedure TBluePrintSerializerTest.WhenThePropertyValueIsntSerializedMustCallTheConvertValueFromTheConverterHasExpected;

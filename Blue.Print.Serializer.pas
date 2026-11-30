@@ -23,6 +23,8 @@ type
   end;
 
   EInvalidEnumeratorName = class(Exception)
+  public
+    constructor Create(const RttiType: TRttiType);
   end;
 
   EInvalidContentTypeForConverter = class(Exception)
@@ -63,6 +65,9 @@ type
 
     class procedure SetConverter(const ContentType: String; const Value: IBluePrintConverter); static;
 
+    function DeserializePropertyValue(const Converter: IBluePrintConverter; const PropertyType: TRttiType; const SerializedValue: TValue): TValue;
+    function GetEnumeratorNames(const RttiType: TRttiType): TArray<String>;
+    function GetFieldNameFromProperty(const RttiProperty: TRttiProperty): String;
     function GetPublishedStoredProperties(const Instance: TValue): TArray<TRttiInstanceProperty>;
     function SerializePropertyValue(const Converter: IBluePrintConverter; const PropertyValue: TValue): TValue;
 
@@ -1517,7 +1522,13 @@ begin
 
   Result := RttiType.AsInstance.MetaclassType.Create;
 
-  DeserializeProperties(Converter, Result, SerializedObject, RttiType);
+  try
+    DeserializeProperties(Converter, Result, SerializedObject, RttiType);
+  except
+    Result.AsObject.Free;
+
+    raise;
+  end;
 
   if SerializedObject.IsObject then
     SerializedObject.AsObject.Free;
@@ -1548,7 +1559,28 @@ var
 begin
   for SerializedField in Converter.GetFields(SerializedObject) do
     if FindProperty(RttiProperty) then
-      RttiProperty.SetValue(Instance.AsObject, Converter.ConvertValue(SerializedValue));
+      RttiProperty.SetValue(Instance.AsObject, DeserializePropertyValue(Converter, RttiProperty.PropertyType, SerializedField.Value));
+end;
+
+function TBluePrintSerializer.DeserializePropertyValue(const Converter: IBluePrintConverter; const PropertyType: TRttiType; const SerializedValue: TValue): TValue;
+
+  function GetEnumeratorValue: TValue;
+  begin
+    var ConvertedValue := Converter.ConvertValue(SerializedValue);
+    var EnumeratorNames := GetEnumeratorNames(PropertyType);
+
+    for var A := Low(EnumeratorNames) to High(EnumeratorNames) do
+      if SameText(EnumeratorNames[A], ConvertedValue.AsString) then
+        Exit(TValue.FromOrdinal(PropertyType.Handle, A));
+
+      raise EInvalidEnumeratorName.Create(PropertyType);
+  end;
+
+begin
+  case PropertyType.TypeKind of
+    tkEnumeration: Result := GetEnumeratorValue;
+    else Result := Converter.ConvertValue(SerializedValue);
+  end;
 end;
 
 class destructor TBluePrintSerializer.Destroy;
@@ -1562,6 +1594,28 @@ class function TBluePrintSerializer.GetConverter(const ContentType: String): IBl
 begin
   if not FConverters.TryGetValue(ContentType, Result) then
     raise EInvalidContentTypeForConverter.Create(ContentType);
+end;
+
+function TBluePrintSerializer.GetEnumeratorNames(const RttiType: TRttiType): TArray<String>;
+begin
+  var RttiEnumerator := TRttiEnumerationType(RttiType);
+
+  var EnumeratorValuesAttribute := RttiEnumerator.GetAttribute<EnumValueAttribute>;
+
+  if Assigned(EnumeratorValuesAttribute) then
+    Result := EnumeratorValuesAttribute.Names
+  else
+    Result := RttiEnumerator.GetNames;
+end;
+
+function TBluePrintSerializer.GetFieldNameFromProperty(const RttiProperty: TRttiProperty): String;
+begin
+  var FieldNameAttribute := RttiProperty.GetAttribute<FieldNameAttribute>;
+
+  if Assigned(FieldNameAttribute) then
+    Result := FieldNameAttribute.Name
+  else
+    Result := RttiProperty.Name;
 end;
 
 function TBluePrintSerializer.GetPublishedStoredProperties(const Instance: TValue): TArray<TRttiInstanceProperty>;
@@ -1589,39 +1643,16 @@ begin
 end;
 
 procedure TBluePrintSerializer.SerializeProperties(const Converter: IBluePrintConverter; const Instance, SerializedObject: TValue; const RttiType: TRttiType);
-
-  function GetFieldName(const RttiProperty: TRttiProperty): String;
-  begin
-    var FieldNameAttribute := RttiProperty.GetAttribute<FieldNameAttribute>;
-
-    if Assigned(FieldNameAttribute) then
-      Result := FieldNameAttribute.Name
-    else
-      Result := RttiProperty.Name;
-  end;
-
 begin
   for var RttiProperty in GetPublishedStoredProperties(Instance) do
   begin
-    var SerializedProperty := Converter.AppendProperty(SerializedObject, RttiProperty, GetFieldName(RttiProperty));
+    var SerializedProperty := Converter.AppendProperty(SerializedObject, RttiProperty, GetFieldNameFromProperty(RttiProperty));
 
     Converter.LoadPropertyValue(SerializedProperty, SerializePropertyValue(Converter, RttiProperty.GetValue(Instance.AsObject)));
   end;
 end;
 
 function TBluePrintSerializer.SerializePropertyValue(const Converter: IBluePrintConverter; const PropertyValue: TValue): TValue;
-
-  function GetEnumeratorNames(const RttiType: TRttiType): TArray<String>;
-  begin
-    var RttiEnumerator := TRttiEnumerationType(RttiType);
-
-    var EnumeratorValuesAttribute := RttiEnumerator.GetAttribute<EnumValueAttribute>;
-
-    if Assigned(EnumeratorValuesAttribute) then
-      Result := EnumeratorValuesAttribute.Names
-    else
-      Result := RttiEnumerator.GetNames;
-  end;
 
   function SerializeFlatClass(const PropertyValue: TValue): TValue;
   begin
@@ -1668,6 +1699,13 @@ end;
 constructor EInvalidContentTypeForConverter.Create(const ContentType: String);
 begin
   inherited CreateFmt('The content type "%s" has no valid converter!', [ContentType]);
+end;
+
+{ EInvalidEnumeratorName }
+
+constructor EInvalidEnumeratorName.Create(const RttiType: TRttiType);
+begin
+
 end;
 
 end.
