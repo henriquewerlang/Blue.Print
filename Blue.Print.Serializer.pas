@@ -69,6 +69,7 @@ type
     function DeserializePropertyValue(const Converter: IBluePrintConverter; const PropertyType: TRttiType; const SerializedValue: TValue): TValue;
     function GetEnumeratorNames(const RttiType: TRttiType): TArray<String>;
     function GetFieldNameFromProperty(const RttiProperty: TRttiProperty): String;
+    function GetPublishedProperties(const RttiType: TRttiType): TArray<TRttiInstanceProperty>;
     function GetPublishedStoredProperties(const Instance: TValue): TArray<TRttiInstanceProperty>;
     function SerializePropertyValue(const Converter: IBluePrintConverter; const PropertyValue: TValue): TValue;
 
@@ -1544,17 +1545,13 @@ var
   begin
     Result := False;
 
-    for var FindProperty in RttiType.GetProperties do
-    begin
-      Result := GetFieldNameFromProperty(FindProperty) = SerializedField.Key;
-
-      if Result then
+    for var FindProperty in GetPublishedProperties(RttiType) do
+      if GetFieldNameFromProperty(FindProperty) = SerializedField.Key then
       begin
         RttiProperty := FindProperty;
 
-        Exit;
+        Exit(True);
       end;
-    end;
   end;
 
 begin
@@ -1639,13 +1636,22 @@ begin
     Result := RttiProperty.Name;
 end;
 
+function TBluePrintSerializer.GetPublishedProperties(const RttiType: TRttiType): TArray<TRttiInstanceProperty>;
+begin
+  Result := nil;
+
+  for var RttiProperty in RttiType.GetPropertiesInDeclOrder do
+    if RttiProperty.Visibility = mvPublished then
+      Result := Result + [RttiProperty as TRttiInstanceProperty];
+end;
+
 function TBluePrintSerializer.GetPublishedStoredProperties(const Instance: TValue): TArray<TRttiInstanceProperty>;
 begin
   Result := nil;
   var RttiType := RttiContext.GetType(Instance.TypeInfo);
 
-  for var RttiProperty in RttiType.GetPropertiesInDeclOrder do
-    if (RttiProperty.Visibility = mvPublished) and IsStoredProp(Instance.AsObject, TRttiInstanceProperty(RttiProperty).PropInfo) then
+  for var RttiProperty in GetPublishedProperties(RttiType) do
+    if IsStoredProp(Instance.AsObject, TRttiInstanceProperty(RttiProperty).PropInfo) then
       Result := Result + [RttiProperty as TRttiInstanceProperty];
 end;
 

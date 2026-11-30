@@ -110,6 +110,8 @@ type
     procedure TheArrayItemsValuesMustBeLoadedWithTheValuesHasExpected;
     [Test]
     procedure WhenTheArrayTypeIsAnEnumeratorMustLoadTheValuesHasExpected;
+    [Test]
+    procedure OnlyPublishedPropertiesMustBeDeserialized;
   end;
 
   TConverterMock = class(TInterfacedObject, IBluePrintConverter)
@@ -609,6 +611,20 @@ begin
   Assert.AreEqual('Field2', Value.Properties[0].Name);
 
   MyClass.Free;
+end;
+
+procedure TBluePrintSerializerTest.OnlyPublishedPropertiesMustBeDeserialized;
+begin
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('Field').Value := TMockConvertedValue.Create('aaa');
+  FMockObject.AddProperty('Field2').Value := TMockConvertedValue.Create('bbb');
+
+  var Value := Deserialize<TMyClassWithPublicProperty>;
+
+  Assert.AreEqual(EmptyStr, Value.Field);
+  Assert.AreEqual('bbb', Value.Field2);
+
+  Value.Free;
 end;
 
 function TBluePrintSerializerTest.Serialize(const Value: TValue): TMockObject;
