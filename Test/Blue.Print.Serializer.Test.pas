@@ -92,6 +92,10 @@ type
     procedure MustDestroyTheSerializedObjectIfItIsAnObject;
     [Test]
     procedure IfTheMainObjectIsntAnObjectCantDestroyTheValue;
+    [Test]
+    procedure WhenThePropertyHasTheFieldNameAttributeMustFindThePropertyByThisAttributeAndLoadTheValueHasExpected;
+    [Test]
+    procedure IfThePropertyForTheFieldDoesntExistsCantRaiseAnyError;
   end;
 
   TConverterMock = class(TInterfacedObject, IBluePrintConverter)
@@ -407,6 +411,22 @@ begin
   MainObject.Free;
 
   Stream.Free;
+end;
+
+procedure TBluePrintSerializerTest.IfThePropertyForTheFieldDoesntExistsCantRaiseAnyError;
+begin
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('ErrorField').Value := TMockConvertedValue.Create('aaa');
+
+  var Value: TMyClassWithFieldNameAttribute;
+
+  Assert.WillNotRaise(
+    procedure
+    begin
+      Value := Deserialize<TMyClassWithFieldNameAttribute>;
+    end);
+
+  Value.Free;
 end;
 
 procedure TBluePrintSerializerTest.MustConvertThePropertyValueBeforeLoadTheValueInTheClassProperty;
@@ -744,6 +764,18 @@ begin
   Assert.AreEqual('Value3', Value.Properties[0].Value.AsConvertedValue.Value);
 
   MyClass.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenThePropertyHasTheFieldNameAttributeMustFindThePropertyByThisAttributeAndLoadTheValueHasExpected;
+begin
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('AnotherField').Value := TMockConvertedValue.Create('aaa');
+
+  var Value := Deserialize<TMyClassWithFieldNameAttribute>;
+
+  Assert.AreEqual('aaa', Value.Field);
+
+  Value.Free;
 end;
 
 procedure TBluePrintSerializerTest.WhenThePropertyIsAnArrayTypeMustCreateTheArray;

@@ -1524,9 +1524,31 @@ begin
 end;
 
 procedure TBluePrintSerializer.DeserializeProperties(const Converter: IBluePrintConverter; const Instance, SerializedObject: TValue; const RttiType: TRttiType);
+var
+  RttiProperty: TRttiProperty;
+  SerializedField: TFieldInfo;
+
+  function FindProperty(var RttiProperty: TRttiProperty): Boolean;
+  begin
+    Result := False;
+
+    for var FindProperty in RttiType.GetProperties do
+    begin
+      Result := GetFieldNameFromProperty(FindProperty) = SerializedField.Key;
+
+      if Result then
+      begin
+        RttiProperty := FindProperty;
+
+        Exit;
+      end;
+    end;
+  end;
+
 begin
-  for var FieldInfo in Converter.GetFields(SerializedObject) do
-    RttiType.GetProperty(FieldInfo.Key).SetValue(Instance.AsObject, Converter.ConvertValue(FieldInfo.Value));
+  for SerializedField in Converter.GetFields(SerializedObject) do
+    if FindProperty(RttiProperty) then
+      RttiProperty.SetValue(Instance.AsObject, Converter.ConvertValue(SerializedValue));
 end;
 
 class destructor TBluePrintSerializer.Destroy;
