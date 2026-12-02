@@ -1864,6 +1864,9 @@ var
         DelayedType.TypeResolved := ResolveTypeInModules(GetMainModule(DelayedType.ParentModule));
 
         if not DelayedType.IsResolved then
+          DelayedType.TypeResolved := Importer.FindTypeInUnits(TypeName);
+
+        if not DelayedType.IsResolved then
           DelayedType.TypeResolved := TUndefinedType.Create(TypeName);
 
         DelayedType.TypeResolved := ResolveTypeDefinition(DelayedType.TypeResolved);
