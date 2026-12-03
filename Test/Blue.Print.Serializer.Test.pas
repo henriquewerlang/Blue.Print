@@ -61,12 +61,6 @@ type
     [Test]
     procedure WhenThePropertyIsAnObjectMustLoadThePropertiesFromTheAnotherClass;
     [Test]
-    procedure WhenThePropertyHasAFlatTypeAndTheFlatPropertiesIsntLoadedCantLoadThePropertyValue;
-    [Test]
-    procedure MustLoadTheFirstFlatPropertyInThePropertyValueHasExpected;
-    [Test]
-    procedure WhenTheFlatValueIsAnObjectMustSerializeTheObjectHasExpected;
-    [Test]
     procedure WhenThePropertyValueIsntSerializedMustCallTheConvertValueFromTheConverterHasExpected;
     [Test]
     procedure WhenStartToSerializeAnObjectMustCallTheCreateMainObjectInTheInterfaceHasExpected;
@@ -116,6 +110,14 @@ type
     procedure WhenDeserializingAnObjectValueMustCreateTheInstanceHasExpected;
     [Test]
     procedure MustLoadAllPropertiesFromThePropertyObjectField;
+    [Test]
+    procedure WhenAClassHasAPropertyWithAFlatTypeMustLoadTheValueFromTheLoadedPropertyInsideTheFlatType;
+    [Test]
+    procedure MustSerializeTheStoredFlatPropertyOnly;
+    [Test]
+    procedure WhenTheFlatTypeMustBeSerializedToBeConvertedMustCallSerializeTheValueHasExpected;
+    [Test]
+    procedure MustSerializeOnlyTheFirstLoadedPropertyInTheFlatType;
   end;
 
   TConverterMock = class(TInterfacedObject, IBluePrintConverter)
@@ -306,31 +308,6 @@ type
     property Field: TMyClass read FField write FField;
   end;
 
-  [Flat]
-  TMyFlatClass = class
-  private
-    FFlatField: String;
-    FFlatFieldStored: Boolean;
-    FFlatField2: TMyClassWithProperties;
-    FFlatField2Stored: Boolean;
-    FFlatField3: String;
-    FFlatField3Stored: Boolean;
-    procedure SetFlatField(const Value: String);
-    procedure SetFlatField3(const Value: String);
-    procedure SetFlatField2(const Value: TMyClassWithProperties);
-  published
-    property FlatField: String read FFlatField write SetFlatField stored FFlatFieldStored;
-    property FlatField2: TMyClassWithProperties read FFlatField2 write SetFlatField2 stored FFlatField2Stored;
-    property FlatField3: String read FFlatField3 write SetFlatField3 stored FFlatField3Stored;
-  end;
-
-  TMyClassWithFlatProperty = class
-  private
-    FField: TMyFlatClass;
-  published
-    property Field: TMyFlatClass read FField write FField;
-  end;
-
   TMyClassWithSimpleTypes = class
   public type
     TMyEnumerator = (Value, Value2, Value3);
@@ -346,6 +323,35 @@ type
     property Field3: Double read FField3 write FField3;
     property Field4: Int64 read FField4 write FField4;
     property Field5: TMyEnumerator read FField5 write FField5;
+  end;
+
+  [Flat]
+  TMyFlatClass = class
+  private
+    FFlatField: String;
+    FFlatFieldStored: Boolean;
+    FFlatField2: TMyClassWithProperties;
+    FFlatField2Stored: Boolean;
+    FFlatField3: Integer;
+    FFlatField3Stored: Boolean;
+    FFlatField4: TMyClassWithEnumerator.Enumerator2;
+    FFlatField4Stored: Boolean;
+    procedure SetFlatField(const Value: String);
+    procedure SetFlatField2(const Value: TMyClassWithProperties);
+    procedure SetFlatField3(const Value: Integer);
+    procedure SetFlatField4(const Value: TMyClassWithEnumerator.Enumerator2);
+  published
+    property FlatField: String read FFlatField write SetFlatField stored FFlatFieldStored;
+    property FlatField2: TMyClassWithProperties read FFlatField2 write SetFlatField2 stored FFlatField2Stored;
+    property FlatField3: Integer read FFlatField3 write SetFlatField3 stored FFlatField3Stored;
+    property FlatField4: TMyClassWithEnumerator.Enumerator2 read FFlatField4 write SetFlatField4 stored FFlatField4Stored;
+  end;
+
+  TMyClassWithFlatProperty = class
+  private
+    FField: TMyFlatClass;
+  published
+    property Field: TMyFlatClass read FField write FField;
   end;
 
 const
@@ -546,21 +552,6 @@ begin
   MyClass.Free;
 end;
 
-procedure TBluePrintSerializerTest.MustLoadTheFirstFlatPropertyInThePropertyValueHasExpected;
-begin
-  var MyClass := TMyClassWithFlatProperty.Create;
-  MyClass.Field := TMyFlatClass.Create;
-  MyClass.Field.FlatField := 'aaa';
-  MyClass.Field.FlatField3 := 'zzz';
-  var Value := Serialize(MyClass);
-
-  Assert.AreEqual('aaa', Value.Properties[0].Value.AsConvertedValue.Value);
-
-  MyClass.Field.Free;
-
-  MyClass.Free;
-end;
-
 procedure TBluePrintSerializerTest.MustLoadThePropertyValueInTheFieldHasExpected;
 begin
   var MyClass := TMyClass.Create;
@@ -609,6 +600,24 @@ begin
   MyClass.Free;
 end;
 
+procedure TBluePrintSerializerTest.MustSerializeOnlyTheFirstLoadedPropertyInTheFlatType;
+begin
+  var MyClass := TMyClassWithFlatProperty.Create;
+  MyClass.Field := TMyFlatClass.Create;
+  MyClass.Field.FlatField := 'abc';
+  MyClass.Field.FlatField4 := TMyClassWithEnumerator.Enumerator2.Value3;
+
+  var Value := Serialize(MyClass);
+
+  Assert.AreEqual(TMockConvertedValue, Value.Properties[0].Value.ClassType);
+
+  Assert.AreEqual('abc', Value.Properties[0].Value.AsConvertedValue.Value);
+
+  MyClass.Field.Free;
+
+  MyClass.Free;
+end;
+
 procedure TBluePrintSerializerTest.MustSerializeOnlyTheStoredProperties;
 begin
   var MyClass := TMyClassWithStoredProperty.Create;
@@ -620,6 +629,23 @@ begin
   Assert.AreEqual('Field2', Value.Properties[0].Name);
 
   Assert.AreEqual('Value2', Value.Properties[0].Value.AsConvertedValue.Value);
+
+  MyClass.Free;
+end;
+
+procedure TBluePrintSerializerTest.MustSerializeTheStoredFlatPropertyOnly;
+begin
+  var MyClass := TMyClassWithFlatProperty.Create;
+  MyClass.Field := TMyFlatClass.Create;
+  MyClass.Field.FlatField3 := 1234;
+
+  var Value := Serialize(MyClass);
+
+  Assert.AreEqual(TMockConvertedValue, Value.Properties[0].Value.ClassType);
+
+  Assert.AreEqual('1234', Value.Properties[0].Value.AsConvertedValue.Value);
+
+  MyClass.Field.Free;
 
   MyClass.Free;
 end;
@@ -710,6 +736,23 @@ begin
   FSerializer.Serialize(BLUE_PRINT_TEST_CONTENT, MyClass).Free;
 
   Assert.IsTrue(Converter.MainObjectSaved);
+
+  MyClass.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenAClassHasAPropertyWithAFlatTypeMustLoadTheValueFromTheLoadedPropertyInsideTheFlatType;
+begin
+  var MyClass := TMyClassWithFlatProperty.Create;
+  MyClass.Field := TMyFlatClass.Create;
+  MyClass.Field.FlatField := 'abc';
+
+  var Value := Serialize(MyClass);
+
+  Assert.AreEqual(TMockConvertedValue, Value.Properties[0].Value.ClassType);
+
+  Assert.AreEqual('abc', Value.Properties[0].Value.AsConvertedValue.Value);
+
+  MyClass.Field.Free;
 
   MyClass.Free;
 end;
@@ -846,23 +889,17 @@ begin
   MyClass.Free;
 end;
 
-procedure TBluePrintSerializerTest.WhenTheFlatValueIsAnObjectMustSerializeTheObjectHasExpected;
+procedure TBluePrintSerializerTest.WhenTheFlatTypeMustBeSerializedToBeConvertedMustCallSerializeTheValueHasExpected;
 begin
   var MyClass := TMyClassWithFlatProperty.Create;
   MyClass.Field := TMyFlatClass.Create;
-  MyClass.Field.FlatField2 := TMyClassWithProperties.Create;
-  MyClass.Field.FlatField2.Field2 := 'abc';
+  MyClass.Field.FlatField4 := TMyClassWithEnumerator.Enumerator2.Value3;
+
   var Value := Serialize(MyClass);
 
-  var PropertyValue := Value.Properties[0].Value;
+  Assert.AreEqual(TMockConvertedValue, Value.Properties[0].Value.ClassType);
 
-  Assert.AreEqual(TMockObject, PropertyValue.ClassType);
-
-  Assert.AreEqual(3, Length(PropertyValue.AsObject.Properties));
-
-  Assert.AreEqual('abc', PropertyValue.AsObject.Properties[1].Value.AsConvertedValue.Value);
-
-  MyClass.Field.FlatField2.Free;
+  Assert.AreEqual('3', Value.Properties[0].Value.AsConvertedValue.Value);
 
   MyClass.Field.Free;
 
@@ -880,19 +917,6 @@ begin
   Serialize(MyClass);
 
   Assert.IsFalse(TMockMainObject.ObjectDestroyed);
-
-  MyClass.Free;
-end;
-
-procedure TBluePrintSerializerTest.WhenThePropertyHasAFlatTypeAndTheFlatPropertiesIsntLoadedCantLoadThePropertyValue;
-begin
-  var MyClass := TMyClassWithFlatProperty.Create;
-  MyClass.Field := TMyFlatClass.Create;
-  var Value := Serialize(MyClass);
-
-  Assert.IsNil(Value.Properties[0].Value);
-
-  MyClass.Field.Free;
 
   MyClass.Free;
 end;
@@ -1187,10 +1211,16 @@ begin
   FFlatField2Stored := True;
 end;
 
-procedure TMyFlatClass.SetFlatField3(const Value: String);
+procedure TMyFlatClass.SetFlatField3(const Value: Integer);
 begin
   FFlatField3 := Value;
   FFlatField3Stored := True;
+end;
+
+procedure TMyFlatClass.SetFlatField4(const Value: TMyClassWithEnumerator.Enumerator2);
+begin
+  FFlatField4 := Value;
+  FFlatField4Stored := True;
 end;
 
 { TMockConvertedValue }

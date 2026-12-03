@@ -1543,8 +1543,6 @@ var
 
   function FindProperty(var RttiProperty: TRttiProperty): Boolean;
   begin
-    Result := False;
-
     for var FindProperty in GetPublishedProperties(RttiType) do
       if GetFieldNameFromProperty(FindProperty) = SerializedField.Key then
       begin
@@ -1552,6 +1550,8 @@ var
 
         Exit(True);
       end;
+
+    Result := False;
   end;
 
 begin
@@ -1686,38 +1686,47 @@ begin
 end;
 
 function TBluePrintSerializer.SerializePropertyValue(const Converter: IBluePrintConverter; const PropertyValue: TValue): TValue;
+var
+  PropertyType: TRttiType;
 
   function SerializeFlatClass(const PropertyValue: TValue): TValue;
   begin
     for var RttiProperty in GetPublishedStoredProperties(PropertyValue) do
       Exit(SerializePropertyValue(Converter, RttiProperty.GetValue(PropertyValue.AsObject)));
+  end;
 
-    Result := nil;
+  function SerializeObject: TValue;
+  begin
+    if PropertyType.HasAttribute<FlatAttribute> then
+      Result := SerializeFlatClass(PropertyValue)
+    else
+    begin
+      Result := Converter.CreateObject(PropertyType);
+
+      SerializeProperties(Converter, PropertyValue, Result, PropertyType);
+    end;
+  end;
+
+  function CreateArray: TValue;
+  begin
+    Result := Converter.CreateArray;
+
+    for var A := 0 to Pred(PropertyValue.GetArrayLength) do
+      Converter.AppendArrayItem(Result, SerializePropertyValue(Converter, PropertyValue.GetArrayElement(A)));
+  end;
+
+  function CreateEnumerator: TValue;
+  begin
+    Result := Converter.CreateValue(GetEnumeratorNames(PropertyType)[PropertyValue.AsOrdinal]);
   end;
 
 begin
-  var PropertyType := RttiContext.GetType(PropertyValue.TypeInfo);
+  PropertyType := RttiContext.GetType(PropertyValue.TypeInfo);
 
   case PropertyType.TypeKind of
-    tkArray, tkDynArray:
-    begin
-      Result := Converter.CreateArray;
-
-      for var A := 0 to Pred(PropertyValue.GetArrayLength) do
-        Converter.AppendArrayItem(Result, SerializePropertyValue(Converter, PropertyValue.GetArrayElement(A)));
-    end;
-    tkEnumeration: Result := Converter.CreateValue(GetEnumeratorNames(PropertyType)[PropertyValue.AsOrdinal]);
-    tkClass:
-    begin
-      if PropertyType.HasAttribute<FlatAttribute> then
-        Result := SerializeFlatClass(PropertyValue)
-      else
-      begin
-        Result := Converter.CreateObject(PropertyType);
-
-        SerializeProperties(Converter, PropertyValue, Result, PropertyType);
-      end;
-    end
+    tkArray, tkDynArray: Result := CreateArray;
+    tkClass: Result := SerializeObject;
+    tkEnumeration: Result := CreateEnumerator;
     else Result := Converter.CreateValue(PropertyValue);
   end;
 end;
