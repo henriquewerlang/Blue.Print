@@ -61,6 +61,8 @@ type
     [Test]
     procedure WhenThePropertyIsAnObjectMustLoadThePropertiesFromTheAnotherClass;
     [Test]
+    procedure WhenTheObjectPropertyIsntLoadedCantRaiseAnyError;
+    [Test]
     procedure WhenThePropertyValueIsntSerializedMustCallTheConvertValueFromTheConverterHasExpected;
     [Test]
     procedure WhenStartToSerializeAnObjectMustCallTheCreateMainObjectInTheInterfaceHasExpected;
@@ -118,6 +120,16 @@ type
     procedure WhenTheFlatTypeMustBeSerializedToBeConvertedMustCallSerializeTheValueHasExpected;
     [Test]
     procedure MustSerializeOnlyTheFirstLoadedPropertyInTheFlatType;
+    [Test]
+    procedure WhenThePropertyTypeIsAFlatClassMustLoadThePropertyValueWithTheClass;
+    [Test]
+    procedure WhenDeserializeAPropertyWithATypeWithTheFlatAttributeMustLoadTheFlatPropertyByTheTypeOfTheValue;
+    [Test]
+    procedure WhenTheFieldValueIsAnInt64AndTheFlatClassHasAPropertyWithTheTypeInt64MustLoadThisField;
+    [Test]
+    procedure WhenTheFieldValueIsAnIntegerAndTheFlatClassHasAPropertyWithTheTypeFloatMustLoadThisField;
+    [Test]
+    procedure WhenTheFieldValueIsAFloatAndTheFlatClassHasAPropertyWithTheTypeFloatMustLoadThisField;
   end;
 
   TConverterMock = class(TInterfacedObject, IBluePrintConverter)
@@ -132,6 +144,7 @@ type
     function GetFields(const SerializedObject: TValue): TArray<TFieldInfo>;
     function GetMockObject(const SerializedObject: TValue): TMockObject;
     function GetMockValue(const Value: TValue): TMockValue;
+    function GetPropertyValueType(const PropertyValue: TValue): TPropertyValueType;
     function LoadFromStream(const Stream: TStream): TValue;
     function SaveToStream(const SerializedObject: TValue): TStream;
 
@@ -347,11 +360,35 @@ type
     property FlatField4: TMyClassWithEnumerator.Enumerator2 read FFlatField4 write SetFlatField4 stored FFlatField4Stored;
   end;
 
+  [Flat]
+  TMyFlatClassWithInt64 = class
+  private
+    FFlatField: String;
+    FFlatField2: Int64;
+  published
+    property FlatField: String read FFlatField write FFlatField;
+    property FlatField2: Int64 read FFlatField2 write FFlatField2;
+  end;
+
+  [Flat]
+  TMyFlatClassWithFloat = class
+  private
+    FFlatField: String;
+    FFlatField2: Double;
+  published
+    property FlatField: String read FFlatField write FFlatField;
+    property FlatField2: Double read FFlatField2 write FFlatField2;
+  end;
+
   TMyClassWithFlatProperty = class
   private
     FField: TMyFlatClass;
+    FField2: TMyFlatClassWithInt64;
+    FField3: TMyFlatClassWithFloat;
   published
     property Field: TMyFlatClass read FField write FField;
+    property Field2: TMyFlatClassWithInt64 read FField2 write FField2;
+    property Field3: TMyFlatClassWithFloat read FField3 write FField3;
   end;
 
 const
@@ -797,6 +834,23 @@ begin
   Value.Free;
 end;
 
+procedure TBluePrintSerializerTest.WhenDeserializeAPropertyWithATypeWithTheFlatAttributeMustLoadTheFlatPropertyByTheTypeOfTheValue;
+begin
+  FMockObject := TMockObject.Create;
+
+  FMockObject.AddProperty('Field').Value := TMockConvertedValue.Create('1234');
+
+  var Value := Deserialize<TMyClassWithFlatProperty>;
+
+  Assert.IsNotNil(Value.Field);
+
+  Assert.AreEqual(1234, Value.Field.FlatField3);
+
+  Value.Field.Free;
+
+  Value.Free;
+end;
+
 procedure TBluePrintSerializerTest.WhenDeserializingAnObjectValueMustCreateTheInstanceHasExpected;
 begin
   FMockObject := TMockObject.Create;
@@ -889,6 +943,57 @@ begin
   MyClass.Free;
 end;
 
+procedure TBluePrintSerializerTest.WhenTheFieldValueIsAFloatAndTheFlatClassHasAPropertyWithTheTypeFloatMustLoadThisField;
+begin
+  FMockObject := TMockObject.Create;
+
+  FMockObject.AddProperty('Field3').Value := TMockConvertedValue.Create('1234.456');
+
+  var Value := Deserialize<TMyClassWithFlatProperty>;
+
+  Assert.IsNotNil(Value.Field3);
+
+  Assert.AreEqual(1234.456, Value.Field3.FlatField2);
+
+  Value.Field3.Free;
+
+  Value.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenTheFieldValueIsAnInt64AndTheFlatClassHasAPropertyWithTheTypeInt64MustLoadThisField;
+begin
+  FMockObject := TMockObject.Create;
+
+  FMockObject.AddProperty('Field2').Value := TMockConvertedValue.Create('1234');
+
+  var Value := Deserialize<TMyClassWithFlatProperty>;
+
+  Assert.IsNotNil(Value.Field2);
+
+  Assert.AreEqual(1234, Value.Field2.FlatField2);
+
+  Value.Field2.Free;
+
+  Value.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenTheFieldValueIsAnIntegerAndTheFlatClassHasAPropertyWithTheTypeFloatMustLoadThisField;
+begin
+  FMockObject := TMockObject.Create;
+
+  FMockObject.AddProperty('Field3').Value := TMockConvertedValue.Create('1234');
+
+  var Value := Deserialize<TMyClassWithFlatProperty>;
+
+  Assert.IsNotNil(Value.Field3);
+
+  Assert.AreEqual(1234, Value.Field3.FlatField2);
+
+  Value.Field3.Free;
+
+  Value.Free;
+end;
+
 procedure TBluePrintSerializerTest.WhenTheFlatTypeMustBeSerializedToBeConvertedMustCallSerializeTheValueHasExpected;
 begin
   var MyClass := TMyClassWithFlatProperty.Create;
@@ -917,6 +1022,20 @@ begin
   Serialize(MyClass);
 
   Assert.IsFalse(TMockMainObject.ObjectDestroyed);
+
+  MyClass.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenTheObjectPropertyIsntLoadedCantRaiseAnyError;
+begin
+  var MyClass := TMyClassWithObjectProperty.Create;
+  var Value: TMockObject;
+
+  Assert.WillNotRaise(
+    procedure
+    begin
+       Value := Serialize(MyClass);
+    end);
 
   MyClass.Free;
 end;
@@ -1001,6 +1120,21 @@ begin
   MyClass.Field.Free;
 
   MyClass.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenThePropertyTypeIsAFlatClassMustLoadThePropertyValueWithTheClass;
+begin
+  FMockObject := TMockObject.Create;
+
+  FMockObject.AddProperty('Field').Value := TMockConvertedValue.Create('1234');
+
+  var Value := Deserialize<TMyClassWithFlatProperty>;
+
+  Assert.IsNotNil(Value.Field);
+
+  Value.Field.Free;
+
+  Value.Free;
 end;
 
 procedure TBluePrintSerializerTest.WhenThePropertyTypeIsAnEnumeratorMustLoadTheValueHasExpected;
@@ -1140,6 +1274,22 @@ begin
     Result := Value.AsType<TMockValue>
   else
     raise ENotConvertedValue.Create('Must call convert value first!');
+end;
+
+function TConverterMock.GetPropertyValueType(const PropertyValue: TValue): TPropertyValueType;
+begin
+  var Value := GetMockValue(PropertyValue);
+
+  if not Assigned(Value) then
+    Result := TPropertyValueType.Empty
+  else if Value is TMockArray then
+    Result := TPropertyValueType.Array
+  else if Value is TMockObject then
+    Result := TPropertyValueType.Object
+  else if Value is TMockConvertedValue then
+    Result := TPropertyValueType.Text
+  else
+    Abort;
 end;
 
 function TConverterMock.LoadFromStream(const Stream: TStream): TValue;

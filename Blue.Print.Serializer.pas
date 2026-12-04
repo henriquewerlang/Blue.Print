@@ -2,6 +2,8 @@
 
 interface
 
+{$SCOPEDENUMS ON}
+
 uses System.Classes, System.SysUtils, System.Rtti, System.TypInfo, System.Generics.Collections, Blue.Print.Types, {$IFDEF PAS2JS}BrowserApi.Web, JSApi.JS{$ELSE}System.JSON, Xml.XMLIntf{$ENDIF};
 
 type
@@ -33,6 +35,7 @@ type
   end;
 
   TFieldInfo = TPair<String, TValue>;
+  TPropertyValueType = (Empty, Text, &Object, &Array);
 
   IBluePrintConverter = interface
     ['{71A40A0E-BCC9-4ED7-B356-398B6677D10D}']
@@ -44,6 +47,7 @@ type
     function ConvertValue(const SerializedValue: TValue): TValue;
     function GetArrayItems(const SerializedValue: TValue): TArray<TValue>;
     function GetFields(const SerializedObject: TValue): TArray<TFieldInfo>;
+    function GetPropertyValueType(const PropertyValue: TValue): TPropertyValueType;
     function LoadFromStream(const Stream: TStream): TValue;
     function SaveToStream(const SerializedObject: TValue): TStream;
 
@@ -985,17 +989,17 @@ begin
   FlatInfo := RttiType.GetAttribute<FlatAttribute>;
 
   if not FlatInfo.EnumeratorPropertyName.IsEmpty then
-    FlatType := Enumerator
+    FlatType := TFlatType.Enumerator
   else if IsNumber(JSONValue) then
-    FlatType := Number
+    FlatType := TFlatType.Number
   else if IsBooleanValue then
-    FlatType := Bool
+    FlatType := TFlatType.Bool
   else if JSONValue is TJSONArray then
-    FlatType := &Array
+    FlatType := TFlatType.Array
   else if JSONValue is TJSONObject then
-    FlatType := &Object
+    FlatType := TFlatType.Object
   else
-    FlatType := Text;
+    FlatType := TFlatType.Text;
 
   for FlatProperty in GetPublishedProperties(RttiType) do
     if FlatProperty.PropertyType.HasAttribute<FlatAttribute> then
@@ -1005,12 +1009,12 @@ begin
       if not Result.IsEmpty then
         Exit(LoadPropertyValue(Result));
     end
-    else if (FlatType = Number) and (FlatProperty.PropertyType.TypeKind in [tkInteger, {$IFDEF DCC}tkInt64, {$ENDIF}tkFloat])
-      or (FlatType = Text) and (FlatProperty.PropertyType.TypeKind in [{$IFDEF DCC}tkLString, tkUString, tkWChar, tkWString, {$ENDIF}tkChar, tkString, tkEnumeration])
-      or (FlatType = Bool) and (FlatProperty.PropertyType.Handle = TypeInfo(Boolean))
-      or (FlatType = &Array) and (FlatProperty.PropertyType.TypeKind in [tkArray, tkDynArray])
-      or (FlatType = Enumerator) and SameEnumeratorName(FlatProperty.PropertyType)
-      or (FlatType = &Object) and SameFieldName(FlatProperty.PropertyType) then
+    else if (FlatType = TFlatType.Number) and (FlatProperty.PropertyType.TypeKind in [tkInteger, {$IFDEF DCC}tkInt64, {$ENDIF}tkFloat])
+      or (FlatType = TFlatType.Text) and (FlatProperty.PropertyType.TypeKind in [{$IFDEF DCC}tkLString, tkUString, tkWChar, tkWString, {$ENDIF}tkChar, tkString, tkEnumeration])
+      or (FlatType = TFlatType.Bool) and (FlatProperty.PropertyType.Handle = TypeInfo(Boolean))
+      or (FlatType = TFlatType.Array) and (FlatProperty.PropertyType.TypeKind in [tkArray, tkDynArray])
+      or (FlatType = TFlatType.Enumerator) and SameEnumeratorName(FlatProperty.PropertyType)
+      or (FlatType = TFlatType.Object) and SameFieldName(FlatProperty.PropertyType) then
       Exit(LoadPropertyValue(DeserializeType(FlatProperty.PropertyType, JSONValue)));
 
   Result := TValue.Empty;
@@ -1562,7 +1566,7 @@ end;
 
 function TBluePrintSerializer.DeserializePropertyValue(const Converter: IBluePrintConverter; const PropertyType: TRttiType; const SerializedValue: TValue): TValue;
 
-  function GetEnumeratorValue: TValue;
+  function DeserializeEnumerator: TValue;
   begin
     var ConvertedValue := Converter.ConvertValue(SerializedValue);
     var EnumeratorNames := GetEnumeratorNames(PropertyType);
@@ -1571,10 +1575,10 @@ function TBluePrintSerializer.DeserializePropertyValue(const Converter: IBluePri
       if SameText(EnumeratorNames[A], ConvertedValue.AsString) then
         Exit(TValue.FromOrdinal(PropertyType.Handle, A));
 
-      raise EInvalidEnumeratorName.Create(PropertyType);
+    raise EInvalidEnumeratorName.Create(PropertyType);
   end;
 
-  function MakeArryValue: TValue;
+  function DeserializeArray: TValue;
 
     function GetArrayItemType: TRttiType;
     begin
@@ -1593,16 +1597,64 @@ function TBluePrintSerializer.DeserializePropertyValue(const Converter: IBluePri
     Result := TValue.FromArray(PropertyType.Handle, Items);
   end;
 
+  procedure DeserializeFlatObject(const Intance: TValue);
+  var
+    ConvertedValue: TValue;
+    PropertyValue: TValue;
+
+    function ConvertToInteger(var Value: TValue): Boolean;
+    var
+      IntegerValue: Int64;
+
+    begin
+      Result := TryStrToInt64(ConvertedValue.AsString, IntegerValue);
+
+      if Result then
+        Value := IntegerValue;
+    end;
+
+    function ConvertToFloat(var Value: TValue): Boolean;
+    var
+      FloatValue: Double;
+
+    begin
+      Result := TryStrToFloat(ConvertedValue.AsString, FloatValue, TFormatSettings.Invariant);
+
+      if Result then
+        Value := FloatValue;
+    end;
+
+  begin
+    PropertyValue := TValue.Empty;
+    var ValueType := Converter.GetPropertyValueType (SerializedValue);
+
+    if ValueType = TPropertyValueType.Text then
+    begin
+      ConvertedValue := Converter.ConvertValue(SerializedValue);
+
+      for var RttiProperty in GetPublishedProperties(PropertyType) do
+        if (RttiProperty.PropertyType.TypeKind in [tkInteger, tkInt64, tkFloat]) and ConvertToInteger(PropertyValue) then
+          RttiProperty.SetValue(Intance.AsObject, PropertyValue)
+        else if (RttiProperty.PropertyType.TypeKind = tkFloat) and ConvertToFloat(PropertyValue) then
+          RttiProperty.SetValue(Intance.AsObject, PropertyValue)
+    end;
+  end;
+
+  function DeserializeObject: TValue;
+  begin
+    Result := PropertyType.AsInstance.MetaclassType.Create;
+
+    if PropertyType.HasAttribute<FlatAttribute> then
+      DeserializeFlatObject(Result)
+    else
+      DeserializeProperties(Converter, Result, SerializedValue, PropertyType);
+  end;
+
 begin
   case PropertyType.TypeKind of
-    tkArray, tkDynArray: Result := MakeArryValue;
-    tkClass:
-    begin
-      Result := PropertyType.AsInstance.MetaclassType.Create;
-
-      DeserializeProperties(Converter, Result, SerializedValue, PropertyType);
-    end;
-    tkEnumeration: Result := GetEnumeratorValue;
+    tkArray, tkDynArray: Result := DeserializeArray;
+    tkClass: Result := DeserializeObject;
+    tkEnumeration: Result := DeserializeEnumerator;
     else Result := Converter.ConvertValue(SerializedValue);
   end;
 end;
@@ -1654,11 +1706,15 @@ end;
 function TBluePrintSerializer.GetPublishedStoredProperties(const Instance: TValue): TArray<TRttiInstanceProperty>;
 begin
   Result := nil;
-  var RttiType := RttiContext.GetType(Instance.TypeInfo);
 
-  for var RttiProperty in GetPublishedProperties(RttiType) do
-    if IsStoredProp(Instance.AsObject, TRttiInstanceProperty(RttiProperty).PropInfo) then
-      Result := Result + [RttiProperty as TRttiInstanceProperty];
+  if not Instance.IsEmpty then
+  begin
+    var RttiType := RttiContext.GetType(Instance.TypeInfo);
+
+    for var RttiProperty in GetPublishedProperties(RttiType) do
+      if IsStoredProp(Instance.AsObject, TRttiInstanceProperty(RttiProperty).PropInfo) then
+        Result := Result + [RttiProperty as TRttiInstanceProperty];
+  end;
 end;
 
 function TBluePrintSerializer.Serialize(const ContentType: String; const Value: TValue): TStream;

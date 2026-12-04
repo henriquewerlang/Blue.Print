@@ -18,3 +18,5 @@ Refatoração Serializador
 * Propriedade com o attributo Flat não pode aparecer no valor serializado, caso do AllOf, que criar a propriedade para um tipo Flat, mas não pode aparecer o "AllOf", apenas a propriedades direto
 * Fazer o esquema para as propriedades adicionais, quando não encontrar a propriedade tem que carregar nessa
   - Junto disso tem o esquema do PatternProperty 
+* Propriedades TDate, TTime e TDateTime tem que verificar para converter os valores, inclusive com o esquema de TimeZone(-03:00)
+  - Tem que verificar os valores em um formato específico ainda...
