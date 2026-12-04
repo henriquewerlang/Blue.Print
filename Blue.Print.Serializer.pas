@@ -1566,16 +1566,25 @@ end;
 
 function TBluePrintSerializer.DeserializePropertyValue(const Converter: IBluePrintConverter; const PropertyType: TRttiType; const SerializedValue: TValue): TValue;
 
-  function DeserializeEnumerator: TValue;
+  function TryLoadEnumerator(const PropertyType: TRttiType; const ConvertedValue: TValue; var Value: TValue): Boolean;
   begin
-    var ConvertedValue := Converter.ConvertValue(SerializedValue);
     var EnumeratorNames := GetEnumeratorNames(PropertyType);
 
     for var A := Low(EnumeratorNames) to High(EnumeratorNames) do
       if SameText(EnumeratorNames[A], ConvertedValue.AsString) then
-        Exit(TValue.FromOrdinal(PropertyType.Handle, A));
+      begin
+        Value := TValue.FromOrdinal(PropertyType.Handle, A);
 
-    raise EInvalidEnumeratorName.Create(PropertyType);
+        Exit(True);
+      end;
+
+      Result := False;
+    end;
+
+  function DeserializeEnumerator: TValue;
+  begin
+    if not TryLoadEnumerator(PropertyType, Converter.ConvertValue(SerializedValue), Result) then
+      raise EInvalidEnumeratorName.Create(PropertyType);
   end;
 
   function DeserializeArray: TValue;
@@ -1601,6 +1610,7 @@ function TBluePrintSerializer.DeserializePropertyValue(const Converter: IBluePri
   var
     ConvertedValue: TValue;
     PropertyValue: TValue;
+    RttiProperty: TRttiProperty;
 
     function ConvertToInteger(var Value: TValue): Boolean;
     var
@@ -1624,6 +1634,11 @@ function TBluePrintSerializer.DeserializePropertyValue(const Converter: IBluePri
         Value := FloatValue;
     end;
 
+    function ConvertToEnumerator(var Value: TValue): Boolean;
+    begin
+      Result := TryLoadEnumerator(RttiProperty.PropertyType, ConvertedValue, Value);
+    end;
+
   begin
     PropertyValue := TValue.Empty;
     var ValueType := Converter.GetPropertyValueType (SerializedValue);
@@ -1632,10 +1647,12 @@ function TBluePrintSerializer.DeserializePropertyValue(const Converter: IBluePri
     begin
       ConvertedValue := Converter.ConvertValue(SerializedValue);
 
-      for var RttiProperty in GetPublishedProperties(PropertyType) do
+      for RttiProperty in GetPublishedProperties(PropertyType) do
         if (RttiProperty.PropertyType.TypeKind in [tkInteger, tkInt64, tkFloat]) and ConvertToInteger(PropertyValue) then
           RttiProperty.SetValue(Intance.AsObject, PropertyValue)
         else if (RttiProperty.PropertyType.TypeKind = tkFloat) and ConvertToFloat(PropertyValue) then
+          RttiProperty.SetValue(Intance.AsObject, PropertyValue)
+        else if (RttiProperty.PropertyType.TypeKind = tkEnumeration) and ConvertToEnumerator(PropertyValue) then
           RttiProperty.SetValue(Intance.AsObject, PropertyValue)
     end;
   end;

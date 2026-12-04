@@ -130,6 +130,12 @@ type
     procedure WhenTheFieldValueIsAnIntegerAndTheFlatClassHasAPropertyWithTheTypeFloatMustLoadThisField;
     [Test]
     procedure WhenTheFieldValueIsAFloatAndTheFlatClassHasAPropertyWithTheTypeFloatMustLoadThisField;
+    [Test]
+    procedure WhenDeserializeAFlatClassWithEnumeratorPropertyMustLoadTheEnumeratorWithTheValueHasExpected;
+    [Test]
+    procedure WhenDontFindTheEnumeratorValueForTheFlatClassPropertyCantRaiseAnyError;
+    [Test]
+    procedure WhenNotFindTheEnumeratorValueFromOnePropertyMustTryToLoadTheNextProperty;
   end;
 
   TConverterMock = class(TInterfacedObject, IBluePrintConverter)
@@ -361,6 +367,18 @@ type
   end;
 
   [Flat]
+  TMyFlatClassWithEnumerator = class
+  private
+    FField: TMyClassWithEnumerator.Enumerator;
+    FField2: TMyClassWithEnumerator.Enumerator2;
+    FField3: String;
+  published
+    property Field: TMyClassWithEnumerator.Enumerator read FField write FField;
+    property Field2: TMyClassWithEnumerator.Enumerator2 read FField2 write FField2;
+    property Field3: String read FField3 write FField3;
+  end;
+
+  [Flat]
   TMyFlatClassWithInt64 = class
   private
     FFlatField: String;
@@ -385,10 +403,12 @@ type
     FField: TMyFlatClass;
     FField2: TMyFlatClassWithInt64;
     FField3: TMyFlatClassWithFloat;
+    FEnumerator: TMyFlatClassWithEnumerator;
   published
     property Field: TMyFlatClass read FField write FField;
     property Field2: TMyFlatClassWithInt64 read FField2 write FField2;
     property Field3: TMyFlatClassWithFloat read FField3 write FField3;
+    property Enumerator: TMyFlatClassWithEnumerator read FEnumerator write FEnumerator;
   end;
 
 const
@@ -823,6 +843,23 @@ begin
   MyClass.Free;
 end;
 
+procedure TBluePrintSerializerTest.WhenDeserializeAFlatClassWithEnumeratorPropertyMustLoadTheEnumeratorWithTheValueHasExpected;
+begin
+  FMockObject := TMockObject.Create;
+
+  FMockObject.AddProperty('Enumerator').Value := TMockConvertedValue.Create('Value3');
+
+  var Value := Deserialize<TMyClassWithFlatProperty>;
+
+  Assert.IsNotNil(Value.Enumerator);
+
+  Assert.AreEqual(TMyClassWithEnumerator.Enumerator.Value3, Value.Enumerator.Field);
+
+  Value.Enumerator.Free;
+
+  Value.Free;
+end;
+
 procedure TBluePrintSerializerTest.WhenDeserializeAnClassMustCreateTheObjectHasExpected;
 begin
   FMockObject := TMockObject.Create;
@@ -861,6 +898,42 @@ begin
   Assert.IsNotNil(Value.Field);
 
   Value.Field.Free;
+
+  Value.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenDontFindTheEnumeratorValueForTheFlatClassPropertyCantRaiseAnyError;
+begin
+  FMockObject := TMockObject.Create;
+  var Value: TMyClassWithFlatProperty;
+
+  FMockObject.AddProperty('Enumerator').Value := TMockConvertedValue.Create('InvalidValue');
+
+  Assert.WillNotRaise(
+    procedure
+    begin
+      Value := Deserialize<TMyClassWithFlatProperty>;
+    end);
+
+  Value.Enumerator.Free;
+
+  Value.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenNotFindTheEnumeratorValueFromOnePropertyMustTryToLoadTheNextProperty;
+begin
+  FMockObject := TMockObject.Create;
+
+  FMockObject.AddProperty('Enumerator').Value := TMockConvertedValue.Create('3');
+
+  var Value := Deserialize<TMyClassWithFlatProperty>;
+
+  Assert.IsNotNil(Value.Enumerator);
+
+  Assert.AreEqual(TMyClassWithEnumerator.Enumerator.Value1, Value.Enumerator.Field);
+  Assert.AreEqual(TMyClassWithEnumerator.Enumerator2.Value3, Value.Enumerator.Field2);
+
+  Value.Enumerator.Free;
 
   Value.Free;
 end;
