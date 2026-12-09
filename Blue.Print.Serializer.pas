@@ -24,6 +24,11 @@ type
     constructor Create;
   end;
 
+  EInvalidValue = class(Exception)
+  public
+    constructor Create(const RttiType: TRttiType; const Value: String);
+  end;
+
   EInvalidEnumeratorName = class(Exception)
   public
     constructor Create(const RttiType: TRttiType);
@@ -35,7 +40,7 @@ type
   end;
 
   TFieldInfo = TPair<String, TValue>;
-  TPropertyValueType = (Empty, Text, &Object, &Array);
+  TPropertyValueType = (Empty, Text, &Object, List);
 
   IBluePrintConverter = interface
     ['{71A40A0E-BCC9-4ED7-B356-398B6677D10D}']
@@ -70,7 +75,7 @@ type
 
     class procedure SetConverter(const ContentType: String; const Value: IBluePrintConverter); static;
 
-    function DeserializePropertyValue(const Converter: IBluePrintConverter; const PropertyType: TRttiType; const SerializedValue: TValue): TValue;
+    function DeserializeValue(const Converter: IBluePrintConverter; const RttiType: TRttiType; const SerializedValue: TValue): TValue;
     function GetEnumeratorNames(const RttiType: TRttiType): TArray<String>;
     function GetFieldNameFromProperty(const RttiProperty: TRttiProperty): String;
     function GetPublishedProperties(const RttiType: TRttiType): TArray<TRttiInstanceProperty>;
@@ -1561,19 +1566,19 @@ var
 begin
   for SerializedField in Converter.GetFields(SerializedObject) do
     if FindProperty(RttiProperty) then
-      RttiProperty.SetValue(Instance.AsObject, DeserializePropertyValue(Converter, RttiProperty.PropertyType, SerializedField.Value));
+      RttiProperty.SetValue(Instance.AsObject, DeserializeValue(Converter, RttiProperty.PropertyType, SerializedField.Value));
 end;
 
-function TBluePrintSerializer.DeserializePropertyValue(const Converter: IBluePrintConverter; const PropertyType: TRttiType; const SerializedValue: TValue): TValue;
+function TBluePrintSerializer.DeserializeValue(const Converter: IBluePrintConverter; const RttiType: TRttiType; const SerializedValue: TValue): TValue;
 
-  function TryLoadEnumerator(const PropertyType: TRttiType; const ConvertedValue: TValue; var Value: TValue): Boolean;
+  function TryConvertToEnumerator(const RttiType: TRttiType; const ConvertedValue: TValue; var Value: TValue): Boolean;
   begin
-    var EnumeratorNames := GetEnumeratorNames(PropertyType);
+    var EnumeratorNames := GetEnumeratorNames(RttiType);
 
     for var A := Low(EnumeratorNames) to High(EnumeratorNames) do
       if SameText(EnumeratorNames[A], ConvertedValue.AsString) then
       begin
-        Value := TValue.FromOrdinal(PropertyType.Handle, A);
+        Value := TValue.FromOrdinal(RttiType.Handle, A);
 
         Exit(True);
       end;
@@ -1581,29 +1586,64 @@ function TBluePrintSerializer.DeserializePropertyValue(const Converter: IBluePri
       Result := False;
     end;
 
-  function DeserializeEnumerator: TValue;
+  function ConvertToEnumerator(const PropertyType: TRttiType; const ConvertedValue: TValue): TValue;
   begin
-    if not TryLoadEnumerator(PropertyType, Converter.ConvertValue(SerializedValue), Result) then
-      raise EInvalidEnumeratorName.Create(PropertyType);
+    if not TryConvertToEnumerator(PropertyType, ConvertedValue, Result) then
+      raise EInvalidValue.Create(PropertyType, ConvertedValue.AsString);
   end;
 
-  function DeserializeArray: TValue;
+  function TryConvertToInteger(const ConvertedValue: TValue; var Value: TValue): Boolean;
+  var
+    IntegerValue: Int64;
+
+  begin
+    Result := TryStrToInt64(ConvertedValue.AsString, IntegerValue);
+
+    if Result then
+      Value := IntegerValue;
+  end;
+
+  function ConvertToInteger(const ConvertedValue: TValue): TValue;
+  begin
+    if not TryConvertToInteger(ConvertedValue, Result) then
+      raise EInvalidValue.Create(RttiType, ConvertedValue.AsString);
+  end;
+
+  function TryConvertToFloat(const ConvertedValue: TValue; var Value: TValue): Boolean;
+  var
+    FloatValue: Double;
+
+  begin
+    Result := TryStrToFloat(ConvertedValue.AsString, FloatValue, TFormatSettings.Invariant);
+
+    if Result then
+      Value := FloatValue;
+  end;
+
+  function ConvertToFloat(const ConvertedValue: TValue): TValue;
+  begin
+    if not TryConvertToFloat(ConvertedValue, Result) then
+      raise EInvalidValue.Create(RttiType, ConvertedValue.AsString);
+  end;
+
+  function DeserializeArray(const RttiType: TRttiType): TValue;
 
     function GetArrayItemType: TRttiType;
     begin
-      if PropertyType is TRttiDynamicArrayType then
-        Result := TRttiDynamicArrayType(PropertyType).ElementType
+      if RttiType is TRttiDynamicArrayType then
+        Result := TRttiDynamicArrayType(RttiType).ElementType
       else
-        Result := TRttiArrayType(PropertyType).ElementType;
+        Result := TRttiArrayType(RttiType).ElementType;
     end;
 
   begin
+    var ArrayItemType := GetArrayItemType;
     var Items: TArray<TValue> := nil;
 
     for var ArrayItem in Converter.GetArrayItems(SerializedValue) do
-      Items := Items + [DeserializePropertyValue(Converter, GetArrayItemType, ArrayItem)];
+      Items := Items + [DeserializeValue(Converter, ArrayItemType, ArrayItem)];
 
-    Result := TValue.FromArray(PropertyType.Handle, Items);
+    Result := TValue.FromArray(RttiType.Handle, Items);
   end;
 
   procedure DeserializeFlatObject(const Intance: TValue);
@@ -1612,66 +1652,47 @@ function TBluePrintSerializer.DeserializePropertyValue(const Converter: IBluePri
     PropertyValue: TValue;
     RttiProperty: TRttiProperty;
 
-    function ConvertToInteger(var Value: TValue): Boolean;
-    var
-      IntegerValue: Int64;
-
-    begin
-      Result := TryStrToInt64(ConvertedValue.AsString, IntegerValue);
-
-      if Result then
-        Value := IntegerValue;
-    end;
-
-    function ConvertToFloat(var Value: TValue): Boolean;
-    var
-      FloatValue: Double;
-
-    begin
-      Result := TryStrToFloat(ConvertedValue.AsString, FloatValue, TFormatSettings.Invariant);
-
-      if Result then
-        Value := FloatValue;
-    end;
-
-    function ConvertToEnumerator(var Value: TValue): Boolean;
-    begin
-      Result := TryLoadEnumerator(RttiProperty.PropertyType, ConvertedValue, Value);
-    end;
-
   begin
     PropertyValue := TValue.Empty;
-    var ValueType := Converter.GetPropertyValueType (SerializedValue);
+    var ValueType := Converter.GetPropertyValueType(SerializedValue);
 
-    if ValueType = TPropertyValueType.Text then
+    for RttiProperty in GetPublishedProperties(RttiType) do
     begin
-      ConvertedValue := Converter.ConvertValue(SerializedValue);
+      var PropertyKind := RttiProperty.PropertyType.TypeKind;
 
-      for RttiProperty in GetPublishedProperties(PropertyType) do
-        if (RttiProperty.PropertyType.TypeKind in [tkInteger, tkInt64, tkFloat]) and ConvertToInteger(PropertyValue) then
+      if ValueType = TPropertyValueType.Text then
+      begin
+        ConvertedValue := Converter.ConvertValue(SerializedValue);
+
+        if (PropertyKind in [tkInteger, tkInt64, tkFloat]) and TryConvertToInteger(ConvertedValue, PropertyValue) then
           RttiProperty.SetValue(Intance.AsObject, PropertyValue)
-        else if (RttiProperty.PropertyType.TypeKind = tkFloat) and ConvertToFloat(PropertyValue) then
+        else if (PropertyKind = tkFloat) and TryConvertToFloat(ConvertedValue, PropertyValue) then
           RttiProperty.SetValue(Intance.AsObject, PropertyValue)
-        else if (RttiProperty.PropertyType.TypeKind = tkEnumeration) and ConvertToEnumerator(PropertyValue) then
+        else if (PropertyKind = tkEnumeration) and TryConvertToEnumerator(RttiProperty.PropertyType, ConvertedValue, PropertyValue) then
           RttiProperty.SetValue(Intance.AsObject, PropertyValue)
+      end
+      else if (PropertyKind in [tkArray, tkDynArray]) and (ValueType = TPropertyValueType.List) then
+        RttiProperty.SetValue(Intance.AsObject, DeserializeArray(RttiProperty.PropertyType));
     end;
   end;
 
   function DeserializeObject: TValue;
   begin
-    Result := PropertyType.AsInstance.MetaclassType.Create;
+    Result := RttiType.AsInstance.MetaclassType.Create;
 
-    if PropertyType.HasAttribute<FlatAttribute> then
+    if RttiType.HasAttribute<FlatAttribute> then
       DeserializeFlatObject(Result)
     else
-      DeserializeProperties(Converter, Result, SerializedValue, PropertyType);
+      DeserializeProperties(Converter, Result, SerializedValue, RttiType);
   end;
 
 begin
-  case PropertyType.TypeKind of
-    tkArray, tkDynArray: Result := DeserializeArray;
+  case RttiType.TypeKind of
+    tkArray, tkDynArray: Result := DeserializeArray(RttiType);
     tkClass: Result := DeserializeObject;
-    tkEnumeration: Result := DeserializeEnumerator;
+    tkEnumeration: Result := ConvertToEnumerator(RttiType, Converter.ConvertValue(SerializedValue));
+    tkInteger, tkInt64: Result := ConvertToInteger(Converter.ConvertValue(SerializedValue));
+    tkFloat: Result := ConvertToFloat(Converter.ConvertValue(SerializedValue));
     else Result := Converter.ConvertValue(SerializedValue);
   end;
 end;
@@ -1821,6 +1842,13 @@ end;
 constructor EInvalidEnumeratorName.Create(const RttiType: TRttiType);
 begin
 
+end;
+
+{ EInvalidValue }
+
+constructor EInvalidValue.Create(const RttiType: TRttiType; const Value: String);
+begin
+  inherited CreateFmt('The value %s is invalid for the type %s!', [Value, RttiType.Name]);
 end;
 
 end.

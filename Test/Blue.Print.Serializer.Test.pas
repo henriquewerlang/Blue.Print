@@ -136,6 +136,24 @@ type
     procedure WhenDontFindTheEnumeratorValueForTheFlatClassPropertyCantRaiseAnyError;
     [Test]
     procedure WhenNotFindTheEnumeratorValueFromOnePropertyMustTryToLoadTheNextProperty;
+    [Test]
+    procedure WhenTheValueOfTheFlatPropertyIsAnArrayMustLoadTheValueHasExpected;
+    [Test]
+    procedure WhenTheFlatValueIsAnArrayMustLoadAllItemsHasExpected;
+    [Test]
+    procedure WhenDeserializingASimpleTypeCantRaiseAnyError;
+    [Test]
+    procedure WhenTheFieldIsOfIntegerTypeMustLoadTheValueHasExpected;
+    [Test]
+    procedure WhenTheIntegerValueIsInvalidMustRaiseAnError;
+    [Test]
+    procedure WhenTheFieldIsOfInt64TypeMustLoadTheValueHasExpected;
+    [Test]
+    procedure WhenTheInt64ValueIsInvalidMustRaiseAnError;
+    [Test]
+    procedure WhenTheFieldIsOfDoubleTypeMustLoadTheValueHasExpected;
+    [Test]
+    procedure WhenTheDoubleValueIsInvalidMustRaiseAnError;
   end;
 
   TConverterMock = class(TInterfacedObject, IBluePrintConverter)
@@ -355,6 +373,7 @@ type
     FFlatField3Stored: Boolean;
     FFlatField4: TMyClassWithEnumerator.Enumerator2;
     FFlatField4Stored: Boolean;
+    FFlatField5: TArray<Integer>;
     procedure SetFlatField(const Value: String);
     procedure SetFlatField2(const Value: TMyClassWithProperties);
     procedure SetFlatField3(const Value: Integer);
@@ -364,6 +383,7 @@ type
     property FlatField2: TMyClassWithProperties read FFlatField2 write SetFlatField2 stored FFlatField2Stored;
     property FlatField3: Integer read FFlatField3 write SetFlatField3 stored FFlatField3Stored;
     property FlatField4: TMyClassWithEnumerator.Enumerator2 read FFlatField4 write SetFlatField4 stored FFlatField4Stored;
+    property FlatField5: TArray<Integer> read FFlatField5 write FFlatField5;
   end;
 
   [Flat]
@@ -480,7 +500,7 @@ begin
   procedure
   begin
     Value := Deserialize<TMyClassWithEnumerator>;
-  end, EInvalidEnumeratorName);
+  end, EInvalidValue);
 
   Value.Free;
 end;
@@ -902,6 +922,22 @@ begin
   Value.Free;
 end;
 
+procedure TBluePrintSerializerTest.WhenDeserializingASimpleTypeCantRaiseAnyError;
+begin
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('Field2').Value := TMockConvertedValue.Create('123');
+
+  var Value: TObject;
+
+  Assert.WillNotRaise(
+    procedure
+    begin
+      Value := Deserialize<TMyClassWithSimpleTypes>;
+    end);
+
+  Value.Free;
+end;
+
 procedure TBluePrintSerializerTest.WhenDontFindTheEnumeratorValueForTheFlatClassPropertyCantRaiseAnyError;
 begin
   FMockObject := TMockObject.Create;
@@ -993,6 +1029,18 @@ begin
   Value.Free;
 end;
 
+procedure TBluePrintSerializerTest.WhenTheDoubleValueIsInvalidMustRaiseAnError;
+begin
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('Field3').Value := TMockConvertedValue.Create('abc');
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Deserialize<TMyClassWithSimpleTypes>;
+    end, EInvalidValue);
+end;
+
 procedure TBluePrintSerializerTest.WhenTheEnumeratorHasTheEnumValuAttributeMustLoadTheEnumeratorWithTheValueAsExpected;
 begin
   FMockObject := TMockObject.Create;
@@ -1014,6 +1062,42 @@ begin
   Assert.AreEqual('3', Value.Properties[1].Value.AsConvertedValue.Value);
 
   MyClass.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenTheFieldIsOfDoubleTypeMustLoadTheValueHasExpected;
+begin
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('Field3').Value := TMockConvertedValue.Create('123.456');
+
+  var Value := Deserialize<TMyClassWithSimpleTypes>;
+
+  Assert.AreEqual(123.456, Value.Field3);
+
+  Value.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenTheFieldIsOfInt64TypeMustLoadTheValueHasExpected;
+begin
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('Field4').Value := TMockConvertedValue.Create('123456789012345');
+
+  var Value := Deserialize<TMyClassWithSimpleTypes>;
+
+  Assert.AreEqual(123456789012345, Value.Field4);
+
+  Value.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenTheFieldIsOfIntegerTypeMustLoadTheValueHasExpected;
+begin
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('Field2').Value := TMockConvertedValue.Create('123');
+
+  var Value := Deserialize<TMyClassWithSimpleTypes>;
+
+  Assert.AreEqual(123, Value.Field2);
+
+  Value.Free;
 end;
 
 procedure TBluePrintSerializerTest.WhenTheFieldValueIsAFloatAndTheFlatClassHasAPropertyWithTheTypeFloatMustLoadThisField;
@@ -1082,6 +1166,53 @@ begin
   MyClass.Field.Free;
 
   MyClass.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenTheFlatValueIsAnArrayMustLoadAllItemsHasExpected;
+begin
+  FMockObject := TMockObject.Create;
+  var MyArray := TMockArray.Create;
+  MyArray.Items := [TMockConvertedValue.Create('1'), TMockConvertedValue.Create('2'), TMockConvertedValue.Create('3')];
+
+  FMockObject.AddProperty('Field').Value := MyArray;
+
+  var Value := Deserialize<TMyClassWithFlatProperty>;
+
+  Assert.AreEqual(3, Length(Value.Field.FlatField5));
+
+  Assert.AreEqual(1, Value.Field.FlatField5[0]);
+
+  Assert.AreEqual(2, Value.Field.FlatField5[1]);
+
+  Assert.AreEqual(3, Value.Field.FlatField5[2]);
+
+  Value.Field.Free;
+
+  Value.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenTheInt64ValueIsInvalidMustRaiseAnError;
+begin
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('Field4').Value := TMockConvertedValue.Create('abc');
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Deserialize<TMyClassWithSimpleTypes>;
+    end, EInvalidValue);
+end;
+
+procedure TBluePrintSerializerTest.WhenTheIntegerValueIsInvalidMustRaiseAnError;
+begin
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('Field2').Value := TMockConvertedValue.Create('abc');
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Deserialize<TMyClassWithSimpleTypes>;
+    end, EInvalidValue);
 end;
 
 procedure TBluePrintSerializerTest.WhenTheMainObjectIsntAnObjectCantTryToDetroyTheObject;
@@ -1257,6 +1388,23 @@ begin
   MyClass.Free;
 end;
 
+procedure TBluePrintSerializerTest.WhenTheValueOfTheFlatPropertyIsAnArrayMustLoadTheValueHasExpected;
+begin
+  FMockObject := TMockObject.Create;
+  var MyArray := TMockArray.Create;
+  MyArray.Items := [TMockConvertedValue.Create('1'), TMockConvertedValue.Create('2'), TMockConvertedValue.Create('3')];
+
+  FMockObject.AddProperty('Field').Value := MyArray;
+
+  var Value := Deserialize<TMyClassWithFlatProperty>;
+
+  Assert.IsNotNil(Value.Field.FlatField5);
+
+  Value.Field.Free;
+
+  Value.Free;
+end;
+
 procedure TBluePrintSerializerTest.WhenTryToSerializeAValueWithAnInvalidContentTypeMustRaiseAnError;
 begin
   var Serializer := CreateSerializer;
@@ -1356,7 +1504,7 @@ begin
   if not Assigned(Value) then
     Result := TPropertyValueType.Empty
   else if Value is TMockArray then
-    Result := TPropertyValueType.Array
+    Result := TPropertyValueType.List
   else if Value is TMockObject then
     Result := TPropertyValueType.Object
   else if Value is TMockConvertedValue then
