@@ -154,6 +154,12 @@ type
     procedure WhenTheFieldIsOfDoubleTypeMustLoadTheValueHasExpected;
     [Test]
     procedure WhenTheDoubleValueIsInvalidMustRaiseAnError;
+    [Test]
+    procedure WhenTheSerializedValueIsAnObjectMustLoadTheObjectPropertyInTheFlatClass;
+    [Test]
+    procedure TheFlatObjectMustLoadAllPropertiesValuesHasExpected;
+    [Test]
+    procedure WhenTheFlatClassMoreThanOneObjectMustLoadTheObjectsOnlyWhenFindTheFieldInTheObjectProperties;
   end;
 
   TConverterMock = class(TInterfacedObject, IBluePrintConverter)
@@ -374,6 +380,7 @@ type
     FFlatField4: TMyClassWithEnumerator.Enumerator2;
     FFlatField4Stored: Boolean;
     FFlatField5: TArray<Integer>;
+    FFlatField6: TMyClassWithFieldNameAttribute;
     procedure SetFlatField(const Value: String);
     procedure SetFlatField2(const Value: TMyClassWithProperties);
     procedure SetFlatField3(const Value: Integer);
@@ -384,6 +391,7 @@ type
     property FlatField3: Integer read FFlatField3 write SetFlatField3 stored FFlatField3Stored;
     property FlatField4: TMyClassWithEnumerator.Enumerator2 read FFlatField4 write SetFlatField4 stored FFlatField4Stored;
     property FlatField5: TArray<Integer> read FFlatField5 write FFlatField5;
+    property FlatField6: TMyClassWithFieldNameAttribute read FFlatField6 write FFlatField6;
   end;
 
   [Flat]
@@ -803,6 +811,30 @@ begin
   Value.Free;
 end;
 
+procedure TBluePrintSerializerTest.TheFlatObjectMustLoadAllPropertiesValuesHasExpected;
+begin
+  FMockObject := TMockObject.Create;
+  var MockObject := TMockObject.Create;
+
+  MockObject.AddProperty('Field').Value := TMockConvertedValue.Create('aaa');
+  MockObject.AddProperty('Field2').Value := TMockConvertedValue.Create('bbb');
+  MockObject.AddProperty('Field3').Value := TMockConvertedValue.Create('ccc');
+
+  FMockObject.AddProperty('Field').Value := MockObject;
+
+  var Value := Deserialize<TMyClassWithFlatProperty>;
+
+  Assert.AreEqual('aaa', Value.Field.FlatField2.Field);
+  Assert.AreEqual('bbb', Value.Field.FlatField2.Field2);
+  Assert.AreEqual('ccc', Value.Field.FlatField2.Field3);
+
+  Value.Field.FlatField2.Free;
+
+  Value.Field.Free;
+
+  Value.Free;
+end;
+
 procedure TBluePrintSerializerTest.TheMainObjectMustBeSavedInTheStreamHasExpected;
 begin
   var Converter := TConverterMockMainObject.Create;
@@ -1151,6 +1183,30 @@ begin
   Value.Free;
 end;
 
+procedure TBluePrintSerializerTest.WhenTheFlatClassMoreThanOneObjectMustLoadTheObjectsOnlyWhenFindTheFieldInTheObjectProperties;
+begin
+  FMockObject := TMockObject.Create;
+  var MockObject := TMockObject.Create;
+
+  MockObject.AddProperty('AnotherField').Value := TMockConvertedValue.Create('aaa');
+
+  FMockObject.AddProperty('Field').Value := MockObject;
+
+  var Value := Deserialize<TMyClassWithFlatProperty>;
+
+  Assert.IsNil(Value.Field.FlatField2);
+
+  Assert.IsNotNil(Value.Field.FlatField6);
+
+  Assert.AreEqual('aaa', Value.Field.FlatField6.Field);
+
+  Value.Field.FlatField6.Free;
+
+  Value.Field.Free;
+
+  Value.Free;
+end;
+
 procedure TBluePrintSerializerTest.WhenTheFlatTypeMustBeSerializedToBeConvertedMustCallSerializeTheValueHasExpected;
 begin
   var MyClass := TMyClassWithFlatProperty.Create;
@@ -1386,6 +1442,25 @@ begin
   Assert.AreEqual('AnotherField', Value.Properties[0].Name);
 
   MyClass.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenTheSerializedValueIsAnObjectMustLoadTheObjectPropertyInTheFlatClass;
+begin
+  FMockObject := TMockObject.Create;
+  var MockObject := TMockObject.Create;
+  MockObject.AddProperty('Field').Value := TMockConvertedValue.Create('abc');
+
+  FMockObject.AddProperty('Field').Value := MockObject;
+
+  var Value := Deserialize<TMyClassWithFlatProperty>;
+
+  Assert.IsNotNil(Value.Field.FlatField2);
+
+  Value.Field.FlatField2.Free;
+
+  Value.Field.Free;
+
+  Value.Free;
 end;
 
 procedure TBluePrintSerializerTest.WhenTheValueOfTheFlatPropertyIsAnArrayMustLoadTheValueHasExpected;

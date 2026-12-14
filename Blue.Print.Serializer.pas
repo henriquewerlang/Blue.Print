@@ -75,6 +75,8 @@ type
 
     class procedure SetConverter(const ContentType: String; const Value: IBluePrintConverter); static;
 
+    function CreateObject(const RttiType: TRttiType): TObject;
+    function DeserializeProperties(const Converter: IBluePrintConverter; Instance: TValue; const SerializedObject: TValue; const RttiType: TRttiType): TValue;
     function DeserializeValue(const Converter: IBluePrintConverter; const RttiType: TRttiType; const SerializedValue: TValue): TValue;
     function GetEnumeratorNames(const RttiType: TRttiType): TArray<String>;
     function GetFieldNameFromProperty(const RttiProperty: TRttiProperty): String;
@@ -82,7 +84,6 @@ type
     function GetPublishedStoredProperties(const Instance: TValue): TArray<TRttiInstanceProperty>;
     function SerializePropertyValue(const Converter: IBluePrintConverter; const PropertyValue: TValue): TValue;
 
-    procedure DeserializeProperties(const Converter: IBluePrintConverter; const Instance, SerializedObject: TValue; const RttiType: TRttiType);
     procedure SerializeProperties(const Converter: IBluePrintConverter; const Instance, SerializedObject: TValue; const RttiType: TRttiType);
   public
     class constructor Create;
@@ -1525,13 +1526,18 @@ begin
   FRttiContext := TRttiContext.Create;
 end;
 
+function TBluePrintSerializer.CreateObject(const RttiType: TRttiType): TObject;
+begin
+  Result := RttiType.AsInstance.MetaclassType.Create;
+end;
+
 function TBluePrintSerializer.Deserialize(const ContentType: String; const TypeInfo: PTypeInfo; const Stream: TStream): TValue;
 begin
   var Converter := GetConverter(ContentType);
   var RttiType := RttiContext.GetType(TypeInfo);
   var SerializedObject := Converter.LoadFromStream(Stream);
 
-  Result := RttiType.AsInstance.MetaclassType.Create;
+  Result := CreateObject(RttiType);
 
   try
     DeserializeProperties(Converter, Result, SerializedObject, RttiType);
@@ -1545,7 +1551,7 @@ begin
     SerializedObject.AsObject.Free;
 end;
 
-procedure TBluePrintSerializer.DeserializeProperties(const Converter: IBluePrintConverter; const Instance, SerializedObject: TValue; const RttiType: TRttiType);
+function TBluePrintSerializer.DeserializeProperties(const Converter: IBluePrintConverter; Instance: TValue; const SerializedObject: TValue; const RttiType: TRttiType): TValue;
 var
   RttiProperty: TRttiProperty;
   SerializedField: TFieldInfo;
@@ -1563,10 +1569,20 @@ var
     Result := False;
   end;
 
+  function GetInstance: TObject;
+  begin
+    if Instance.IsEmpty then
+      Instance := CreateObject(RttiType);
+
+    Result := Instance.AsObject;
+  end;
+
 begin
   for SerializedField in Converter.GetFields(SerializedObject) do
     if FindProperty(RttiProperty) then
-      RttiProperty.SetValue(Instance.AsObject, DeserializeValue(Converter, RttiProperty.PropertyType, SerializedField.Value));
+      RttiProperty.SetValue(GetInstance, DeserializeValue(Converter, RttiProperty.PropertyType, SerializedField.Value));
+
+  Result := Instance;
 end;
 
 function TBluePrintSerializer.DeserializeValue(const Converter: IBluePrintConverter; const RttiType: TRttiType; const SerializedValue: TValue): TValue;
@@ -1672,13 +1688,20 @@ function TBluePrintSerializer.DeserializeValue(const Converter: IBluePrintConver
           RttiProperty.SetValue(Intance.AsObject, PropertyValue)
       end
       else if (PropertyKind in [tkArray, tkDynArray]) and (ValueType = TPropertyValueType.List) then
-        RttiProperty.SetValue(Intance.AsObject, DeserializeArray(RttiProperty.PropertyType));
+        RttiProperty.SetValue(Intance.AsObject, DeserializeArray(RttiProperty.PropertyType))
+      else if (PropertyKind = tkClass) and (ValueType = TPropertyValueType.Object) then
+      begin
+        var LoadedObject := DeserializeProperties(Converter, TValue.Empty, SerializedValue, RttiProperty.PropertyType);
+
+        if not LoadedObject.IsEmpty then
+          RttiProperty.SetValue(Intance.AsObject, LoadedObject);
+      end;
     end;
   end;
 
   function DeserializeObject: TValue;
   begin
-    Result := RttiType.AsInstance.MetaclassType.Create;
+    Result := CreateObject(RttiType);
 
     if RttiType.HasAttribute<FlatAttribute> then
       DeserializeFlatObject(Result)
