@@ -160,6 +160,12 @@ type
     procedure TheFlatObjectMustLoadAllPropertiesValuesHasExpected;
     [Test]
     procedure WhenTheFlatClassMoreThanOneObjectMustLoadTheObjectsOnlyWhenFindTheFieldInTheObjectProperties;
+    [Test]
+    procedure WhenSerializeAClassWithDynamicPropertyMustLoadTheFieldsWithTheFieldsLoadedInTheDynamicProperty;
+    [Test]
+    procedure MustLoadTheFieldNamesOfTheDynamicPropertyInTheSerializedObjectHasExpected;
+    [Test]
+    procedure MustSerializeTheDynamicPropertyValueHasExpected;
   end;
 
   TConverterMock = class(TInterfacedObject, IBluePrintConverter)
@@ -439,6 +445,13 @@ type
     property Enumerator: TMyFlatClassWithEnumerator read FEnumerator write FEnumerator;
   end;
 
+  TMyClassWithDynamicProperty = class
+  private
+    FField: TDynamicProperty<TMyClass>;
+  published
+    property Field: TDynamicProperty<TMyClass> read FField write FField;
+  end;
+
 const
   BLUE_PRINT_TEST_CONTENT = 'BluePrint/Test';
 
@@ -637,6 +650,19 @@ begin
   MyClass.Free;
 end;
 
+procedure TBluePrintSerializerTest.MustLoadTheFieldNamesOfTheDynamicPropertyInTheSerializedObjectHasExpected;
+begin
+  var MyClass := TMyClassWithDynamicProperty.Create;
+  MyClass.Field := [TDynamicPair<TMyClass>.Create('Field1', nil), TDynamicPair<TMyClass>.Create('Field2', nil), TDynamicPair<TMyClass>.Create('Field3', nil)];
+  var Value := Serialize(MyClass);
+
+  Assert.AreEqual('Field1', Value.Properties[0].Name);
+  Assert.AreEqual('Field2', Value.Properties[1].Name);
+  Assert.AreEqual('Field3', Value.Properties[2].Name);
+
+  MyClass.Free;
+end;
+
 procedure TBluePrintSerializerTest.MustLoadThePropertyValueInTheFieldHasExpected;
 begin
   var MyClass := TMyClass.Create;
@@ -714,6 +740,22 @@ begin
   Assert.AreEqual('Field2', Value.Properties[0].Name);
 
   Assert.AreEqual('Value2', Value.Properties[0].Value.AsConvertedValue.Value);
+
+  MyClass.Free;
+end;
+
+procedure TBluePrintSerializerTest.MustSerializeTheDynamicPropertyValueHasExpected;
+begin
+  var MyDynamicValue := TMyClass.Create;
+  var MyClass := TMyClassWithDynamicProperty.Create;
+  MyClass.Field := [TDynamicPair<TMyClass>.Create('Field1', MyDynamicValue)];
+  var Value := Serialize(MyClass);
+
+  Assert.IsNotNil(Value.Properties[0].Value);
+
+  Assert.AreEqual(TMockObject, Value.Properties[0].Value.ClassType);
+
+  MyDynamicValue.Free;
 
   MyClass.Free;
 end;
@@ -1004,6 +1046,17 @@ begin
   Value.Enumerator.Free;
 
   Value.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenSerializeAClassWithDynamicPropertyMustLoadTheFieldsWithTheFieldsLoadedInTheDynamicProperty;
+begin
+  var MyClass := TMyClassWithDynamicProperty.Create;
+  MyClass.Field := [TDynamicPair<TMyClass>.Create('Field1', nil), TDynamicPair<TMyClass>.Create('Field2', nil), TDynamicPair<TMyClass>.Create('Field2', nil)];
+  var Value := Serialize(MyClass);
+
+  Assert.AreEqual(3, Length(Value.Properties));
+
+  MyClass.Free;
 end;
 
 procedure TBluePrintSerializerTest.WhenSerializeAnObjectMustCreateTheObjectFirst;

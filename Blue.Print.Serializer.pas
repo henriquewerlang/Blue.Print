@@ -1793,13 +1793,33 @@ begin
 end;
 
 procedure TBluePrintSerializer.SerializeProperties(const Converter: IBluePrintConverter; const Instance, SerializedObject: TValue; const RttiType: TRttiType);
-begin
-  for var RttiProperty in GetPublishedStoredProperties(Instance) do
-  begin
-    var SerializedProperty := Converter.AppendProperty(SerializedObject, RttiProperty, GetFieldNameFromProperty(RttiProperty));
+var
+  RttiProperty: TRttiProperty;
 
-    Converter.LoadPropertyValue(SerializedProperty, SerializePropertyValue(Converter, RttiProperty.GetValue(Instance.AsObject)));
+  procedure AddProperty(const Name: String; const Value: TValue);
+  begin
+    var SerializedProperty := Converter.AppendProperty(SerializedObject, RttiProperty, Name);
+
+    Converter.LoadPropertyValue(SerializedProperty, SerializePropertyValue(Converter, Value));
   end;
+
+  procedure SerializeDynamicProperty(const DynamicPropertyValue: TValue);
+  begin
+    for var A := 0 to Pred(DynamicPropertyValue.GetArrayLength) do
+    begin
+      var ArrayItem := DynamicPropertyValue.GetArrayElement(A);
+      var ElementType := RttiContext.GetType(ArrayItem.TypeInfo);
+
+      AddProperty(ElementType.GetField('Key').GetValue(ArrayItem.GetReferenceToRawData).AsString, ElementType.GetField('Value').GetValue(ArrayItem.GetReferenceToRawData));
+    end;
+  end;
+
+begin
+  for RttiProperty in GetPublishedStoredProperties(Instance) do
+    if RttiProperty.PropertyType.IsDynamicProperty then
+      SerializeDynamicProperty(RttiProperty.GetValue(Instance.AsObject))
+    else
+      AddProperty(GetFieldNameFromProperty(RttiProperty), RttiProperty.GetValue(Instance.AsObject));
 end;
 
 function TBluePrintSerializer.SerializePropertyValue(const Converter: IBluePrintConverter; const PropertyValue: TValue): TValue;
