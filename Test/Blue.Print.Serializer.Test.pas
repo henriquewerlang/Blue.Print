@@ -166,6 +166,24 @@ type
     procedure MustLoadTheFieldNamesOfTheDynamicPropertyInTheSerializedObjectHasExpected;
     [Test]
     procedure MustSerializeTheDynamicPropertyValueHasExpected;
+    [Test]
+    procedure WhenDeserializeAnValueAndNotFoundThePropertyMustLoadTheValueInTheDynamicProperty;
+    [Test]
+    procedure WhenFindThePropertyNameInTheClassMustLoadThisFieldNotTheDynamicProperty;
+    [Test]
+    procedure WhenExistsAPropertyAfterADynamicPropertyThisPropertyCantBeLoaded;
+    [Test]
+    procedure ThenExistsMoreThanOneFieldInTheObjectMustLoadAllValuesInTheDynamicProperty;
+    [Test]
+    procedure MustLoadTheFieldNamesInTheDynamicPropertyHasExpected;
+    [Test]
+    procedure MustLoadTheFieldValueInTheDynamicPropertyHasExpected;
+    [Test]
+    procedure MustDeserializeTheDynamicPropertyValueHasExpected;
+    [Test]
+    procedure WhenTheFieldValueIsNullCantRaiseAnyErrorWhenDeserializing;
+    [Test]
+    procedure WhenTheFieldValueIsNullInTheObjectCantLoadThePropertyValue;
   end;
 
   TConverterMock = class(TInterfacedObject, IBluePrintConverter)
@@ -452,6 +470,38 @@ type
     property Field: TDynamicProperty<TMyClass> read FField write FField;
   end;
 
+  TMyClassWithDynamicPropertyWithFields = class
+  private
+    FField: String;
+    FField2: TDynamicProperty<TMyClass>;
+    FField3: String;
+  published
+    property Field: String read FField write FField;
+    property Field2: TDynamicProperty<TMyClass> read FField2 write FField2;
+    property Field3: String read FField3 write FField3;
+  end;
+
+  TMyClassWithStoredFields = class
+  private
+    FField: String;
+    FField2: Integer;
+    FField3: TMyClass;
+    FIsFieldStored: Boolean;
+    FIsField2Stored: Boolean;
+    FIsField3Stored: Boolean;
+    procedure SetField(const Value: String);
+    procedure SetField2(const Value: Integer);
+    procedure SetField3(const Value: TMyClass);
+  public
+    property IsFieldStored: Boolean read FIsFieldStored;
+    property IsField2Stored: Boolean read FIsField2Stored;
+    property IsField3Stored: Boolean read FIsField3Stored;
+  published
+    property Field: String read FField write SetField;
+    property Field2: Integer read FField2 write SetField2;
+    property Field3: TMyClass read FField3 write SetField3;
+  end;
+
 const
   BLUE_PRINT_TEST_CONTENT = 'BluePrint/Test';
 
@@ -586,6 +636,23 @@ begin
   Value.Free;
 end;
 
+procedure TBluePrintSerializerTest.MustDeserializeTheDynamicPropertyValueHasExpected;
+begin
+  FMockObject := TMockObject.Create;
+  var MockObjectValue := TMockObject.Create;
+  MockObjectValue.AddProperty('Field').Value := TMockConvertedValue.Create('abc');
+
+  FMockObject.AddProperty('AnotherField').Value := MockObjectValue;
+
+  var Value := Deserialize<TMyClassWithDynamicPropertyWithFields>;
+
+  Assert.AreEqual('abc', Value.Field2[0].Value.Field);
+
+  Value.Field2[0].Value.Free;
+
+  Value.Free;
+end;
+
 procedure TBluePrintSerializerTest.MustDestroyTheSerializedObjectIfItIsAnObject;
 begin
   var Converter := TConverterMockMainObject.Create;
@@ -650,6 +717,21 @@ begin
   MyClass.Free;
 end;
 
+procedure TBluePrintSerializerTest.MustLoadTheFieldNamesInTheDynamicPropertyHasExpected;
+begin
+  FMockObject := TMockObject.Create;
+
+  FMockObject.AddProperty('AnotherField').Value := TMockObject.Create;
+
+  var Value := Deserialize<TMyClassWithDynamicPropertyWithFields>;
+
+  Assert.AreEqual('AnotherField', Value.Field2[0].Key);
+
+  Value.Field2[0].Value.Free;
+
+  Value.Free;
+end;
+
 procedure TBluePrintSerializerTest.MustLoadTheFieldNamesOfTheDynamicPropertyInTheSerializedObjectHasExpected;
 begin
   var MyClass := TMyClassWithDynamicProperty.Create;
@@ -661,6 +743,21 @@ begin
   Assert.AreEqual('Field3', Value.Properties[2].Name);
 
   MyClass.Free;
+end;
+
+procedure TBluePrintSerializerTest.MustLoadTheFieldValueInTheDynamicPropertyHasExpected;
+begin
+  FMockObject := TMockObject.Create;
+
+  FMockObject.AddProperty('AnotherField').Value := TMockObject.Create;
+
+  var Value := Deserialize<TMyClassWithDynamicPropertyWithFields>;
+
+  Assert.IsNotNil(Value.Field2[0].Value);
+
+  Value.Field2[0].Value.Free;
+
+  Value.Free;
 end;
 
 procedure TBluePrintSerializerTest.MustLoadThePropertyValueInTheFieldHasExpected;
@@ -891,6 +988,27 @@ begin
   MyClass.Free;
 end;
 
+procedure TBluePrintSerializerTest.ThenExistsMoreThanOneFieldInTheObjectMustLoadAllValuesInTheDynamicProperty;
+begin
+  FMockObject := TMockObject.Create;
+
+  FMockObject.AddProperty('AnotherField').Value := TMockObject.Create;
+  FMockObject.AddProperty('AnotherField').Value := TMockObject.Create;
+  FMockObject.AddProperty('AnotherField').Value := TMockObject.Create;
+
+  var Value := Deserialize<TMyClassWithDynamicPropertyWithFields>;
+
+  Assert.AreEqual(3, Length(Value.Field2));
+
+  Value.Field2[0].Value.Free;
+
+  Value.Field2[1].Value.Free;
+
+  Value.Field2[2].Value.Free;
+
+  Value.Free;
+end;
+
 procedure TBluePrintSerializerTest.WhenAClassHasAPropertyWithAFlatTypeMustLoadTheValueFromTheLoadedPropertyInsideTheFlatType;
 begin
   var MyClass := TMyClassWithFlatProperty.Create;
@@ -965,6 +1083,21 @@ begin
   Value.Free;
 end;
 
+procedure TBluePrintSerializerTest.WhenDeserializeAnValueAndNotFoundThePropertyMustLoadTheValueInTheDynamicProperty;
+begin
+  FMockObject := TMockObject.Create;
+
+  FMockObject.AddProperty('AnotherName').Value := TMockObject.Create;
+
+  var Value := Deserialize<TMyClassWithDynamicPropertyWithFields>;
+
+  Assert.AreEqual(1, Length(Value.Field2));
+
+  Value.Field2[0].Value.Free;
+
+  Value.Free;
+end;
+
 procedure TBluePrintSerializerTest.WhenDeserializeAPropertyWithATypeWithTheFlatAttributeMustLoadTheFlatPropertyByTheTypeOfTheValue;
 begin
   FMockObject := TMockObject.Create;
@@ -1026,6 +1159,35 @@ begin
     end);
 
   Value.Enumerator.Free;
+
+  Value.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenExistsAPropertyAfterADynamicPropertyThisPropertyCantBeLoaded;
+begin
+  FMockObject := TMockObject.Create;
+
+  FMockObject.AddProperty('Field3');
+  FMockObject.AddProperty('Field3');
+  FMockObject.AddProperty('Field3');
+
+  var Value := Deserialize<TMyClassWithDynamicPropertyWithFields>;
+
+  Assert.AreEqual(EmptyStr, Value.Field3);
+
+  Value.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenFindThePropertyNameInTheClassMustLoadThisFieldNotTheDynamicProperty;
+begin
+  FMockObject := TMockObject.Create;
+
+  FMockObject.AddProperty('Field').Value := TMockConvertedValue.Create('abc');
+
+  var Value := Deserialize<TMyClassWithDynamicPropertyWithFields>;
+
+  Assert.AreEqual(0, Length(Value.Field2));
+  Assert.AreEqual('abc', Value.Field);
 
   Value.Free;
 end;
@@ -1232,6 +1394,42 @@ begin
   Assert.AreEqual(1234, Value.Field3.FlatField2);
 
   Value.Field3.Free;
+
+  Value.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenTheFieldValueIsNullCantRaiseAnyErrorWhenDeserializing;
+begin
+  FMockObject := TMockObject.Create;
+
+  FMockObject.AddProperty('Field');
+  FMockObject.AddProperty('Field2');
+  FMockObject.AddProperty('Field3');
+
+  var Value: TObject;
+
+  Assert.WillNotRaise(
+    procedure
+    begin
+      Value := Deserialize<TMyClassWithStoredFields>;
+    end);
+
+  Value.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenTheFieldValueIsNullInTheObjectCantLoadThePropertyValue;
+begin
+  FMockObject := TMockObject.Create;
+
+  FMockObject.AddProperty('Field');
+  FMockObject.AddProperty('Field2');
+  FMockObject.AddProperty('Field3');
+
+  var Value := Deserialize<TMyClassWithStoredFields>;
+
+  Assert.IsFalse(Value.IsFieldStored);
+  Assert.IsFalse(Value.IsField2Stored);
+  Assert.IsFalse(Value.IsField3Stored);
 
   Value.Free;
 end;
@@ -1807,6 +2005,26 @@ begin
   ObjectDestroyed := True;
 
   inherited;
+end;
+
+{ TMyClassWithStoredFields }
+
+procedure TMyClassWithStoredFields.SetField(const Value: String);
+begin
+  FField := Value;
+  FIsFieldStored := True;
+end;
+
+procedure TMyClassWithStoredFields.SetField2(const Value: Integer);
+begin
+  FField2 := Value;
+  FIsField3Stored := True;
+end;
+
+procedure TMyClassWithStoredFields.SetField3(const Value: TMyClass);
+begin
+  FField3 := Value;
+  FIsField3Stored := True;
 end;
 
 end.

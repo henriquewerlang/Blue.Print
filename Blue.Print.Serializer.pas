@@ -1559,7 +1559,7 @@ var
   function FindProperty(var RttiProperty: TRttiProperty): Boolean;
   begin
     for var FindProperty in GetPublishedProperties(RttiType) do
-      if GetFieldNameFromProperty(FindProperty) = SerializedField.Key then
+      if (GetFieldNameFromProperty(FindProperty) = SerializedField.Key) or FindProperty.PropertyType.IsDynamicProperty then
       begin
         RttiProperty := FindProperty;
 
@@ -1577,10 +1577,43 @@ var
     Result := Instance.AsObject;
   end;
 
+  function DeserializeDynamicPropertyValue: TValue;
+
+    function DeserializeDynamicValue(const DynamicType: TRttiType): TValue;
+    begin
+      var DynamicValue: TValue;
+
+      TValue.Make(nil, DynamicType.Handle, Result);
+
+      DynamicType.GetField('Key').SetValue(Result.GetReferenceToRawData, SerializedField.Key);
+      DynamicType.GetField('Value').SetValue(Result.GetReferenceToRawData, DeserializeValue(Converter, DynamicType.GetField('Value').FieldType, SerializedField.Value));
+    end;
+
+  begin
+    var CurrentPropertyValue := RttiProperty.GetValue(GetInstance);
+    var NewPropertyValue: TArray<TValue> := nil;
+    var PropertyType := TRttiDynamicArrayType(RttiProperty.PropertyType);
+
+    for var A := 0 to Pred(CurrentPropertyValue.GetArrayLength) do
+      NewPropertyValue := NewPropertyValue + [CurrentPropertyValue.GetArrayElement(A)];
+
+    NewPropertyValue := NewPropertyValue + [DeserializeDynamicValue(PropertyType.ElementType)];
+
+    Result := TValue.FromArray(PropertyType.Handle, NewPropertyValue);
+  end;
+
+  function DeserializePropertyValue: TValue;
+  begin
+    if RttiProperty.PropertyType.IsDynamicProperty then
+      Result := DeserializeDynamicPropertyValue
+    else
+      Result := DeserializeValue(Converter, RttiProperty.PropertyType, SerializedField.Value);
+  end;
+
 begin
   for SerializedField in Converter.GetFields(SerializedObject) do
-    if FindProperty(RttiProperty) then
-      RttiProperty.SetValue(GetInstance, DeserializeValue(Converter, RttiProperty.PropertyType, SerializedField.Value));
+    if not SerializedField.Value.IsEmpty and FindProperty(RttiProperty) then
+      RttiProperty.SetValue(GetInstance, DeserializePropertyValue);
 
   Result := Instance;
 end;
