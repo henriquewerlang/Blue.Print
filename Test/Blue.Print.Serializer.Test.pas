@@ -184,6 +184,8 @@ type
     procedure WhenTheFieldValueIsNullCantRaiseAnyErrorWhenDeserializing;
     [Test]
     procedure WhenTheFieldValueIsNullInTheObjectCantLoadThePropertyValue;
+    [Test]
+    procedure WhenTheDynamicPropertyHasAPatterPropertyAttributeMustLoadOnlyTheFieldWithTheSamePatternInTheProperty;
   end;
 
   TConverterMock = class(TInterfacedObject, IBluePrintConverter)
@@ -468,6 +470,14 @@ type
     FField: TDynamicProperty<TMyClass>;
   published
     property Field: TDynamicProperty<TMyClass> read FField write FField;
+  end;
+
+  TMyClassWithPatternProperty = class
+  private
+    FField: TDynamicProperty<String>;
+  published
+    [PatternProperty('^Field')]
+    property Field: TDynamicProperty<String> read FField write FField;
   end;
 
   TMyClassWithDynamicPropertyWithFields = class
@@ -1286,6 +1296,21 @@ begin
     begin
       Deserialize<TMyClassWithSimpleTypes>;
     end, EInvalidValue);
+end;
+
+procedure TBluePrintSerializerTest.WhenTheDynamicPropertyHasAPatterPropertyAttributeMustLoadOnlyTheFieldWithTheSamePatternInTheProperty;
+begin
+  FMockObject := TMockObject.Create;
+
+  FMockObject.AddProperty('AnotherField').Value := TMockConvertedValue.Create('aaa');
+  FMockObject.AddProperty('Field').Value := TMockConvertedValue.Create('bbb');
+  FMockObject.AddProperty('AnotherField').Value := TMockConvertedValue.Create('ccc');
+
+  var Value := Deserialize<TMyClassWithPatternProperty>;
+
+  Assert.AreEqual(1, Length(Value.Field));
+
+  Value.Free;
 end;
 
 procedure TBluePrintSerializerTest.WhenTheEnumeratorHasTheEnumValuAttributeMustLoadTheEnumeratorWithTheValueAsExpected;

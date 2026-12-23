@@ -29,11 +29,6 @@ type
     constructor Create(const RttiType: TRttiType; const Value: String);
   end;
 
-  EInvalidEnumeratorName = class(Exception)
-  public
-    constructor Create(const RttiType: TRttiType);
-  end;
-
   EInvalidContentTypeForConverter = class(Exception)
   public
     constructor Create(const ContentType: String);
@@ -357,7 +352,7 @@ end;
 function TBluePrintSerializerOld.GetEnumerationValue(const EnumeratorType: TRttiType; const Value: String): TValue;
 begin
   if not TryGetEnumeratorValue(EnumeratorType, Value, Result) then
-    raise EInvalidEnumeratorName.CreateFmt('Invalid enumerator value name %s!', [Value]);
+    raise Exception.CreateFmt('Invalid enumerator value name %s!', [Value]);
 end;
 
 function TBluePrintSerializerOld.GetFieldName(const RttiObject: TRttiNamedObject): String;
@@ -1557,9 +1552,16 @@ var
   SerializedField: TFieldInfo;
 
   function FindProperty(var RttiProperty: TRttiProperty): Boolean;
+
+    function CheckDynamicProperty(const RttiProperty: TRttiProperty): Boolean;
+    begin
+      var PatternAttribute := RttiProperty.GetAttribute<PatternPropertyAttribute>;
+      Result := RttiProperty.PropertyType.IsDynamicProperty and (not Assigned(PatternAttribute) or TRegEx.IsMatch(SerializedField.Key, PatternAttribute.Regex));
+    end;
+
   begin
     for var FindProperty in GetPublishedProperties(RttiType) do
-      if (GetFieldNameFromProperty(FindProperty) = SerializedField.Key) or FindProperty.PropertyType.IsDynamicProperty then
+      if (GetFieldNameFromProperty(FindProperty) = SerializedField.Key) or CheckDynamicProperty(FindProperty) then
       begin
         RttiProperty := FindProperty;
 
@@ -1911,13 +1913,6 @@ end;
 constructor EInvalidContentTypeForConverter.Create(const ContentType: String);
 begin
   inherited CreateFmt('The content type "%s" has no valid converter!', [ContentType]);
-end;
-
-{ EInvalidEnumeratorName }
-
-constructor EInvalidEnumeratorName.Create(const RttiType: TRttiType);
-begin
-
 end;
 
 { EInvalidValue }
