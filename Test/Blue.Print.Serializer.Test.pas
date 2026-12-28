@@ -191,7 +191,7 @@ type
   TConverterMock = class(TInterfacedObject, IBluePrintConverter)
   protected
     function AppendProperty(const SerializedObject: TValue; const RttiProperty: TRttiProperty; const FieldName: String): TValue;
-    function ConvertValue(const SerializedValue: TValue): TValue;
+    function ConvertValue(const SerializedValue: TValue): String;
     function CreateArray: TValue;
     function CreateMainObject(const RttiType: TRttiType): TValue;
     function CreateObject(const RttiType: TRttiType): TValue;
@@ -1783,7 +1783,7 @@ begin
   Result := GetMockObject(SerializedObject).AddProperty(FieldName);
 end;
 
-function TConverterMock.ConvertValue(const SerializedValue: TValue): TValue;
+function TConverterMock.ConvertValue(const SerializedValue: TValue): String;
 begin
   Result := GetMockValue(SerializedValue).AsConvertedValue.Value;
 end;

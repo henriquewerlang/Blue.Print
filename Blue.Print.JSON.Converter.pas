@@ -13,7 +13,7 @@ type
   TBluePrintJSONConverter = class(TInterfacedObject, IBluePrintConverter)
   private
     function AppendProperty(const SerializedObject: TValue; const RttiProperty: TRttiProperty; const FieldName: String): TValue;
-    function ConvertValue(const SerializedValue: TValue): TValue;
+    function ConvertValue(const SerializedValue: TValue): String;
     function CreateArray: TValue;
     function CreateMainObject(const RttiType: TRttiType): TValue;
     function CreateObject(const RttiType: TRttiType): TValue;
@@ -48,7 +48,7 @@ begin
   JSONObject.AddPair(JSONPair);
 end;
 
-function TBluePrintJSONConverter.ConvertValue(const SerializedValue: TValue): TValue;
+function TBluePrintJSONConverter.ConvertValue(const SerializedValue: TValue): String;
 begin
 
 end;

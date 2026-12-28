@@ -44,7 +44,7 @@ type
     function CreateMainObject(const RttiType: TRttiType): TValue;
     function CreateObject(const RttiType: TRttiType): TValue;
     function CreateValue(const Value: TValue): TValue;
-    function ConvertValue(const SerializedValue: TValue): TValue;
+    function ConvertValue(const SerializedValue: TValue): String;
     function GetArrayItems(const SerializedValue: TValue): TArray<TValue>;
     function GetFields(const SerializedObject: TValue): TArray<TFieldInfo>;
     function GetPropertyValueType(const PropertyValue: TValue): TPropertyValueType;
@@ -1622,12 +1622,12 @@ end;
 
 function TBluePrintSerializer.DeserializeValue(const Converter: IBluePrintConverter; const RttiType: TRttiType; const SerializedValue: TValue): TValue;
 
-  function TryConvertToEnumerator(const RttiType: TRttiType; const ConvertedValue: TValue; var Value: TValue): Boolean;
+  function TryConvertToEnumerator(const RttiType: TRttiType; const ConvertedValue: String; var Value: TValue): Boolean;
   begin
     var EnumeratorNames := GetEnumeratorNames(RttiType);
 
     for var A := Low(EnumeratorNames) to High(EnumeratorNames) do
-      if SameText(EnumeratorNames[A], ConvertedValue.AsString) then
+      if SameText(EnumeratorNames[A], ConvertedValue) then
       begin
         Value := TValue.FromOrdinal(RttiType.Handle, A);
 
@@ -1637,44 +1637,44 @@ function TBluePrintSerializer.DeserializeValue(const Converter: IBluePrintConver
       Result := False;
     end;
 
-  function ConvertToEnumerator(const PropertyType: TRttiType; const ConvertedValue: TValue): TValue;
+  function ConvertToEnumerator(const PropertyType: TRttiType; const ConvertedValue: String): TValue;
   begin
     if not TryConvertToEnumerator(PropertyType, ConvertedValue, Result) then
-      raise EInvalidValue.Create(PropertyType, ConvertedValue.AsString);
+      raise EInvalidValue.Create(PropertyType, ConvertedValue);
   end;
 
-  function TryConvertToInteger(const ConvertedValue: TValue; var Value: TValue): Boolean;
+  function TryConvertToInteger(const ConvertedValue: String; var Value: TValue): Boolean;
   var
     IntegerValue: Int64;
 
   begin
-    Result := TryStrToInt64(ConvertedValue.AsString, IntegerValue);
+    Result := TryStrToInt64(ConvertedValue, IntegerValue);
 
     if Result then
       Value := IntegerValue;
   end;
 
-  function ConvertToInteger(const ConvertedValue: TValue): TValue;
+  function ConvertToInteger(const ConvertedValue: String): TValue;
   begin
     if not TryConvertToInteger(ConvertedValue, Result) then
-      raise EInvalidValue.Create(RttiType, ConvertedValue.AsString);
+      raise EInvalidValue.Create(RttiType, ConvertedValue);
   end;
 
-  function TryConvertToFloat(const ConvertedValue: TValue; var Value: TValue): Boolean;
+  function TryConvertToFloat(const ConvertedValue: String; var Value: TValue): Boolean;
   var
     FloatValue: Double;
 
   begin
-    Result := TryStrToFloat(ConvertedValue.AsString, FloatValue, TFormatSettings.Invariant);
+    Result := TryStrToFloat(ConvertedValue, FloatValue, TFormatSettings.Invariant);
 
     if Result then
       Value := FloatValue;
   end;
 
-  function ConvertToFloat(const ConvertedValue: TValue): TValue;
+  function ConvertToFloat(const ConvertedValue: String): TValue;
   begin
     if not TryConvertToFloat(ConvertedValue, Result) then
-      raise EInvalidValue.Create(RttiType, ConvertedValue.AsString);
+      raise EInvalidValue.Create(RttiType, ConvertedValue);
   end;
 
   function DeserializeArray(const RttiType: TRttiType): TValue;
@@ -1699,7 +1699,6 @@ function TBluePrintSerializer.DeserializeValue(const Converter: IBluePrintConver
 
   procedure DeserializeFlatObject(const Intance: TValue);
   var
-    ConvertedValue: TValue;
     PropertyValue: TValue;
     RttiProperty: TRttiProperty;
 
@@ -1713,7 +1712,7 @@ function TBluePrintSerializer.DeserializeValue(const Converter: IBluePrintConver
 
       if ValueType = TPropertyValueType.Text then
       begin
-        ConvertedValue := Converter.ConvertValue(SerializedValue);
+        var ConvertedValue := Converter.ConvertValue(SerializedValue);
 
         if (PropertyKind in [tkInteger, tkInt64, tkFloat]) and TryConvertToInteger(ConvertedValue, PropertyValue) then
           RttiProperty.SetValue(Intance.AsObject, PropertyValue)
