@@ -5,11 +5,6 @@ interface
 uses System.Rtti, System.Classes, System.SysUtils, Blue.Print.Serializer;
 
 type
-  EInvalidValue = class(Exception)
-  public
-    constructor Create;
-  end;
-
   TBluePrintJSONConverter = class(TInterfacedObject, IBluePrintConverter)
   private
     function AppendProperty(const SerializedObject: TValue; const RttiProperty: TRttiProperty; const FieldName: String): TValue;
@@ -50,7 +45,7 @@ end;
 
 function TBluePrintJSONConverter.ConvertValue(const SerializedValue: TValue): String;
 begin
-
+  Result := SerializedValue.AsType<TJSONValue>.Value;
 end;
 
 function TBluePrintJSONConverter.CreateArray: TValue;
@@ -75,7 +70,7 @@ begin
     tkInteger: Result := TJSONNumber.Create(Value.AsInteger);
     tkInt64: Result := TJSONNumber.Create(Value.AsInt64);
     tkFloat: Result := TJSONNumber.Create(Value.AsExtended);
-    else raise EInvalidValue.Create;
+    else Abort;
   end;
 end;
 
@@ -107,13 +102,6 @@ end;
 function TBluePrintJSONConverter.SaveToStream(const SerializedObject: TValue): TStream;
 begin
   Result := TStringStream.Create(SerializedObject.AsType<TJSONValue>.ToString);
-end;
-
-{ EInvalidValue }
-
-constructor EInvalidValue.Create;
-begin
-  inherited Create('Invalid value for convertion!');
 end;
 
 end.

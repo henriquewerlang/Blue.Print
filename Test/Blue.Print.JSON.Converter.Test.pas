@@ -35,11 +35,17 @@ type
     [Test]
     procedure WhenConvertValueUsingADoubleMustLoadAJSONNumberWitheTheValueLoaded;
     [Test]
-    procedure WhenConvertAnInvalidValueMustRaiseAnError;
-    [Test]
     procedure WhenAppendAnArrayValueMustLoadTheValueInTheArrayItemsHasExpected;
     [Test]
     procedure WhenLoadTheStreamValueMustLoadTheJSONValueHasExpected;
+    [Test]
+    procedure WhenTryToCreateAnInvalidValueMustRaiseAnAbortException;
+    [Test]
+    procedure WhenCallTheConvertValueMustReturnTheStringValueFromTheJSONValueHasExpected;
+    [Test]
+    procedure WhenConvertAJSONNumerValueMustReturnTheStringValueHasExpected;
+    [Test]
+    procedure WhenConvertAJSONBoolMustReturnTheStringValueForTheBooleanValueHasExpected;
   end;
 
 implementation
@@ -122,6 +128,15 @@ begin
   JSONObject.Free;
 end;
 
+procedure TBluePrintJSONConverterTest.WhenCallTheConvertValueMustReturnTheStringValueFromTheJSONValueHasExpected;
+begin
+  var Value := TJSONString.Create('abc');
+
+  Assert.AreEqual('abc', FConverter.ConvertValue(Value));
+
+  Value.Free;
+end;
+
 procedure TBluePrintJSONConverterTest.WhenCallTheCreateArrayMustCreateAJSONArray;
 begin
   var Value := FConverter.CreateArray;
@@ -157,13 +172,22 @@ begin
   Value.AsObject.Free;
 end;
 
-procedure TBluePrintJSONConverterTest.WhenConvertAnInvalidValueMustRaiseAnError;
+procedure TBluePrintJSONConverterTest.WhenConvertAJSONBoolMustReturnTheStringValueForTheBooleanValueHasExpected;
 begin
-  Assert.WillRaise(
-    procedure
-    begin
-      FConverter.CreateValue(Self);
-    end, EInvalidValue);
+  var Value := TJSONBool.Create(True);
+
+  Assert.AreEqual('true', FConverter.ConvertValue(Value));
+
+  Value.Free;
+end;
+
+procedure TBluePrintJSONConverterTest.WhenConvertAJSONNumerValueMustReturnTheStringValueHasExpected;
+begin
+  var Value := TJSONNumber.Create('123.456');
+
+  Assert.AreEqual('123.456', FConverter.ConvertValue(Value));
+
+  Value.Free;
 end;
 
 procedure TBluePrintJSONConverterTest.WhenConvertValueUsingADoubleMustLoadAJSONNumberWitheTheValueLoaded;
@@ -233,6 +257,15 @@ begin
   Stream.Free;
 
   JSONObject.AsObject.Free
+end;
+
+procedure TBluePrintJSONConverterTest.WhenTryToCreateAnInvalidValueMustRaiseAnAbortException;
+begin
+  Assert.WillRaise(
+    procedure
+    begin
+      FConverter.CreateValue(Self);
+    end, EAbort);
 end;
 
 end.
