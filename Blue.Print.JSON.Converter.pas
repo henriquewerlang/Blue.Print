@@ -55,7 +55,7 @@ end;
 
 function TBluePrintJSONConverter.CreateMainObject(const RttiType: TRttiType): TValue;
 begin
-
+  Result := CreateObject(RttiType);
 end;
 
 function TBluePrintJSONConverter.CreateObject(const RttiType: TRttiType): TValue;

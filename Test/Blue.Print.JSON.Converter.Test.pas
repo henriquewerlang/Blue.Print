@@ -46,6 +46,8 @@ type
     procedure WhenConvertAJSONNumerValueMustReturnTheStringValueHasExpected;
     [Test]
     procedure WhenConvertAJSONBoolMustReturnTheStringValueForTheBooleanValueHasExpected;
+    [Test]
+    procedure WhenCreateTheMainObjectMustCreateAJSONObjectHasExpected;
   end;
 
 implementation
@@ -168,6 +170,17 @@ begin
   Assert.AreEqual(TJSONString, Value.AsObject.ClassType);
 
   Assert.AreEqual('My Value', Value.AsType<TJSONString>.Value);
+
+  Value.AsObject.Free;
+end;
+
+procedure TBluePrintJSONConverterTest.WhenCreateTheMainObjectMustCreateAJSONObjectHasExpected;
+begin
+  var Value := FConverter.CreateMainObject(nil);
+
+  Assert.IsFalse(Value.IsEmpty);
+
+  Assert.AreEqual(TJSONObject, Value.AsObject.ClassType);
 
   Value.AsObject.Free;
 end;
