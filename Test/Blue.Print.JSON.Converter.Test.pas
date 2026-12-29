@@ -15,6 +15,8 @@ type
     [TearDown]
     procedure TearDown;
     [Test]
+    procedure MustRegisterTheConverterInTheInitializationOfTheSystem;
+    [Test]
     procedure WhenCallTheCreateObjectMustCreateAJSONObject;
     [Test]
     procedure WhenCallTheCreateArrayMustCreateAJSONArray;
@@ -76,7 +78,7 @@ type
 
 implementation
 
-uses System.JSON, System.Rtti, System.SysUtils, System.Classes;
+uses System.JSON, System.Rtti, System.SysUtils, System.Classes, Rest.Types;
 
 { TBluePrintJSONConverterTest }
 
@@ -116,6 +118,21 @@ begin
   Assert.AreEqual(TJSONTrue, Fields[2].Value.AsObject.ClassType);
 
   Value.Free;
+end;
+
+procedure TBluePrintJSONConverterTest.MustRegisterTheConverterInTheInitializationOfTheSystem;
+begin
+  var Converter: IBluePrintConverter := nil;
+
+  Assert.WillNotRaise(
+    procedure
+    begin
+      Converter := TBluePrintSerializer.Converters[CONTENTTYPE_APPLICATION_JSON];
+    end);
+
+  Assert.IsNotNil(Converter);
+
+  Assert.AreEqual(TBluePrintJSONConverter, TObject(Converter).ClassType);
 end;
 
 procedure TBluePrintJSONConverterTest.Setup;

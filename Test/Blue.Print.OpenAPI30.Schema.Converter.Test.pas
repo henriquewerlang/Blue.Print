@@ -222,7 +222,7 @@ type
 
 implementation
 
-uses System.JSON, System.SysUtils, System.IOUtils, System.Rtti, Rest.Types, Blue.Print.Serializer;
+uses System.JSON, System.SysUtils, System.IOUtils, System.Rtti, Rest.Types, System.Classes, Blue.Print.Serializer;
 
 { TOpenAPI30SchemaConverterTest }
 
@@ -243,9 +243,11 @@ end;
 
 function TOpenAPI30SchemaConverterTest.GetDefinitionJSON: String;
 begin
-  var Serializer: IBluePrintSerializerOld := TBluePrintJSONSerializer.Create;
+  var Serializer: IBluePrintSerializer := TBluePrintSerializer.Create;
 
-  Result := Serializer.Serialize(FDefinition);
+  var Stream := Serializer.Serialize(CONTENTTYPE_APPLICATION_JSON, FDefinition) as TStringStream;
+
+  Result := Stream.DataString;
 end;
 
 function TOpenAPI30SchemaConverterTest.GetInterfaceService: TTypeInterfaceDefinition;

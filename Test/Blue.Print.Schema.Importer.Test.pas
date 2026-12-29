@@ -41,6 +41,7 @@ type
 
     procedure CompareUnitDeclaration(const UnitDeclaration: String; const UnitConfiguration: TUnitConfiguration);
     procedure LinesCompareUnitDeclaration(const LinesToCompare: String; const UnitConfiguration: TUnitConfiguration);
+    procedure SaveConfigurationFile(const FileName: String);
 
     property CurrentTestFolder: String read FCurrentTestFolder write FCurrentTestFolder;
   public
@@ -671,7 +672,7 @@ type
 
 implementation
 
-uses System.IOUtils, System.Classes, Blue.Print.Serializer, Blue.Print.Types;
+uses System.IOUtils, System.Classes, Blue.Print.Serializer, Blue.Print.Types, REST.Types;
 
 const
   EMPTY_SCHEMA_FILE = 'Empty Schema.json';
@@ -1074,7 +1075,7 @@ begin
 
   ForceDirectories(OutputPath);
 
-  TFile.WriteAllText(FileName, (TBluePrintJSONSerializer.Create as IBluePrintSerializerOld).Serialize(FConfiguration));
+  SaveConfigurationFile(FileName);
 
   FImporter.Import(FileName);
 
@@ -1129,7 +1130,7 @@ begin
 
   TFile.WriteAllText(ConfigFileFolder + SchemaFileName, 'My schema');
 
-  TFile.WriteAllText(ConfigFileName, (TBluePrintJSONSerializer.Create as IBluePrintSerializerOld).Serialize(FConfiguration));
+  SaveConfigurationFile(ConfigFileName);
 
   FImporter.Import(ConfigFileName);
 end;
@@ -2290,6 +2291,19 @@ begin
     end;
     ''',
     FConfiguration.Units[0]);
+end;
+
+procedure TSchemaImporterTest.SaveConfigurationFile(const FileName: String);
+begin
+  var OutputPath := ExtractFilePath(FileName);
+
+  ForceDirectories(OutputPath);
+
+  var Stream := (TBluePrintSerializer.Create as IBluePrintSerializer).Serialize(CONTENTTYPE_APPLICATION_JSON, FConfiguration) as TMemoryStream;
+
+  Stream.SaveToFile(FileName);
+
+  Stream.Free;
 end;
 
 procedure TSchemaImporterTest.Setup;
@@ -5023,7 +5037,7 @@ begin
   FConfiguration.Units[1].SchemaFiles[0].SchemaType := TSchemaType.OpenAPI30;
   FConfiguration.Units[1].SchemaFiles[1].SchemaType := TSchemaType.OpenAPI30;
 
-  TFile.WriteAllText(FileName, (TBluePrintJSONSerializer.Create as IBluePrintSerializerOld).Serialize(FConfiguration));
+  SaveConfigurationFile(FileName);
 
   FImporter.Import(FileName);
 

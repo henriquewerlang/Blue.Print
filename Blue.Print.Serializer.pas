@@ -71,12 +71,14 @@ type
     class procedure SetConverter(const ContentType: String; const Value: IBluePrintConverter); static;
 
     function CreateObject(const RttiType: TRttiType): TObject;
+    function Deserialize(const ContentType: String; const TypeInfo: PTypeInfo; const Stream: TStream): TValue;
     function DeserializeProperties(const Converter: IBluePrintConverter; Instance: TValue; const SerializedObject: TValue; const RttiType: TRttiType): TValue;
     function DeserializeValue(const Converter: IBluePrintConverter; const RttiType: TRttiType; const SerializedValue: TValue): TValue;
     function GetEnumeratorNames(const RttiType: TRttiType): TArray<String>;
     function GetFieldNameFromProperty(const RttiProperty: TRttiProperty): String;
     function GetPublishedProperties(const RttiType: TRttiType): TArray<TRttiInstanceProperty>;
     function GetPublishedStoredProperties(const Instance: TValue): TArray<TRttiInstanceProperty>;
+    function Serialize(const ContentType: String; const Value: TValue): TStream;
     function SerializePropertyValue(const Converter: IBluePrintConverter; const PropertyValue: TValue): TValue;
 
     procedure SerializeProperties(const Converter: IBluePrintConverter; const Instance, SerializedObject: TValue; const RttiType: TRttiType);
@@ -87,9 +89,6 @@ type
 
     class property Converters[const ContentType: String]: IBluePrintConverter read GetConverter write SetConverter;
     class property RttiContext: TRttiContext read FRttiContext;
-
-    function Deserialize(const ContentType: String; const TypeInfo: PTypeInfo; const Stream: TStream): TValue;
-    function Serialize(const ContentType: String; const Value: TValue): TStream;
   end;
 
   TBluePrintSerializerOld = class(TInterfacedObject)
@@ -714,7 +713,6 @@ begin
     tkMRecord,
 {$ENDIF}
     tkRecord:
-
     begin
       if RttiType.Handle = TypeInfo(TValue) then
         if IsNumber(JSONValue) then

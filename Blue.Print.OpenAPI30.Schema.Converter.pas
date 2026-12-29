@@ -30,7 +30,7 @@ type
 
 implementation
 
-uses REST.Types, Blue.Print.Serializer, Blue.Print.Types;
+uses REST.Types, System.Classes, Blue.Print.Serializer, Blue.Print.Types;
 
 { TOpenAPI30SchemaConverter }
 
@@ -354,13 +354,17 @@ end;
 
 function TOpenAPI30SchemaConverter.LoadDefinition(const Schema: TSchema): OpenAPIDefinition;
 
-  function GetSerializer: IBluePrintSerializerOld;
+  function GetSerializer: IBluePrintSerializer;
   begin
-    Result := TBluePrintJSONSerializer.Create;
+    Result := TBluePrintSerializer.Create;
   end;
 
 begin
-  Result := GetSerializer.Deserialize(Schema.SchemaText, TypeInfo(OpenAPIDefinition)).AsType<OpenAPIDefinition>;
+  var Stream := TStringStream.Create(Schema.SchemaText);
+
+  Result := GetSerializer.Deserialize(CONTENTTYPE_APPLICATION_JSON, TypeInfo(OpenAPIDefinition), Stream).AsType<OpenAPIDefinition>;
+
+  Stream.Free;
 end;
 
 procedure TOpenAPI30SchemaConverter.LoadSchema(const Schema: TSchema);

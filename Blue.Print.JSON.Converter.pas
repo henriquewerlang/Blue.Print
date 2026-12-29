@@ -25,7 +25,7 @@ type
 
 implementation
 
-uses System.JSON;
+uses System.JSON, REST.Types;
 
 { TBluePrintJSONConverter }
 
@@ -137,4 +137,8 @@ begin
   Result := TStringStream.Create(SerializedObject.AsType<TJSONValue>.ToString);
 end;
 
+initialization
+  TBluePrintSerializer.Converters[CONTENTTYPE_APPLICATION_JSON] := TBluePrintJSONConverter.Create;
+
 end.
+

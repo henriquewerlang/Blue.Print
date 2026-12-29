@@ -27,7 +27,7 @@ type
 
 implementation
 
-uses System.Rtti, Blue.Print.Serializer;
+uses System.Rtti, System.Classes, REST.Types, Blue.Print.Serializer;
 
 { TJSONDraft4SchemaConverter }
 
@@ -102,13 +102,22 @@ end;
 
 procedure TJSONDraft4SchemaConverter.LoadSchema(const Schema: TSchema);
 
-  function GetSerializer: IBluePrintSerializerOld;
+  function GetSerializer: IBluePrintSerializer;
   begin
-    Result := TBluePrintJSONSerializer.Create;
+    Result := TBluePrintSerializer.Create;
+  end;
+
+  function LoadJSONSchema: JSONSchema;
+  begin
+    var Stream := TStringStream.Create(Schema.SchemaText);
+
+    Result := GetSerializer.Deserialize(CONTENTTYPE_APPLICATION_JSON, TypeInfo(JSONSchema), Stream).AsType<JSONSchema>;
+
+    Stream.Free;
   end;
 
 begin
-  var Definition := GetSerializer.Deserialize(Schema.SchemaText, TypeInfo(JSONSchema)).AsType<JSONSchema>;
+  var Definition := LoadJSONSchema;
   Schema.Namespace := Definition.id;
   Schema.SchemaValue := Definition;
 end;

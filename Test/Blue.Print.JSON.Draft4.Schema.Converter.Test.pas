@@ -219,7 +219,7 @@ type
 
 implementation
 
-uses System.IOUtils, System.Rtti, Blue.Print.JSON.Draft4.Schema.Converter, Blue.Print.Serializer;
+uses System.IOUtils, System.Rtti, REST.Types, System.Classes, Blue.Print.JSON.Draft4.Schema.Converter, Blue.Print.Serializer;
 
 { TJSONDraft4SchemaConverterTeste }
 
@@ -322,9 +322,13 @@ end;
 
 function TJSONDraft4SchemaConverterTeste.GetDefinitionJSON: String;
 begin
-  var Serializer: IBluePrintSerializerOld := TBluePrintJSONSerializer.Create;
+  var Serializer: IBluePrintSerializer := TBluePrintSerializer.Create;
 
-  Result := Serializer.Serialize(FDefinition);
+  var Stream := Serializer.Serialize(CONTENTTYPE_APPLICATION_JSON, FDefinition) as TStringStream;
+
+  Result := Stream.DataString;
+
+  Stream.Free;
 end;
 
 function TJSONDraft4SchemaConverterTeste.GetMainClass: TTypeClassDefinition;

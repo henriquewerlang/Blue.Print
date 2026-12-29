@@ -611,7 +611,7 @@ type
 
 implementation
 
-uses System.IOUtils, System.Character, System.Hash, Blue.Print.Types, Blue.Print.Serializer, System.Generics.Defaults;
+uses System.IOUtils, System.Character, System.Hash, REST.Types, Blue.Print.Types, Blue.Print.Serializer, System.Generics.Defaults;
 
 const
   SYSTEM_BLUE_PRINT_TYPES_UNIT_NAME = 'Blue.Print.Types';
@@ -2062,13 +2062,22 @@ end;
 
 procedure TSchemaImporter.Import(const ConfigurationFileName: String);
 
-  function GetSerializer: IBluePrintSerializerOld;
+  function GetSerializer: IBluePrintSerializer;
   begin
-    Result := TBluePrintJSONSerializer.Create;
+    Result := TBluePrintSerializer.Create;
+  end;
+
+  function LoadConfiguration: TConfiguration;
+  begin
+    var ConfigurationFile := TFile.OpenRead(ConfigurationFileName);
+
+    Result := GetSerializer.Deserialize(CONTENTTYPE_APPLICATION_JSON, TypeInfo(TConfiguration), ConfigurationFile).AsType<TConfiguration>;
+
+    ConfigurationFile.Free;
   end;
 
 begin
-  var Configuration := GetSerializer.Deserialize(TFile.ReadAllText(ConfigurationFileName), TypeInfo(TConfiguration)).AsType<TConfiguration>;
+  var Configuration := LoadConfiguration;
 
   if TPath.IsRelativePath(Configuration.OutputFolder) then
     Configuration.OutputFolder := TPath.GetFullPath(ExtractFilePath(ConfigurationFileName) + Configuration.OutputFolder);
