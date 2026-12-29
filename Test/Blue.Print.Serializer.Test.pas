@@ -202,6 +202,8 @@ type
     procedure WhenDeserializeARecordWithAFieldWithARecordTypeCantRaiseAnyError;
     [Test]
     procedure WhenThePropertyTypeIsATValueRecordMustSerializeTheValueLoadedInThePropertyAndNoTheRecord;
+    [Test]
+    procedure WhenDeserializeAPropertyWithATValueTypeMustLoadTheValueAsString;
   end;
 
   TConverterMock = class(TInterfacedObject, IBluePrintConverter)
@@ -1171,6 +1173,16 @@ begin
   Value.Field2[0].Value.Free;
 
   Value.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenDeserializeAPropertyWithATValueTypeMustLoadTheValueAsString;
+begin
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('Field').Value := TMockConvertedValue.Create('123456');
+
+  var Value := Deserialize<TMyClassWithTValueProperty>;
+
+  Assert.AreEqual('123456', Value.Field.AsString);
 end;
 
 procedure TBluePrintSerializerTest.WhenDeserializeAPropertyWithATypeWithTheFlatAttributeMustLoadTheFlatPropertyByTheTypeOfTheValue;

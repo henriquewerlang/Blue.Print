@@ -1745,6 +1745,8 @@ function TBluePrintSerializer.DeserializeValue(const Converter: IBluePrintConver
 
     if RttiType.HasAttribute<FlatAttribute> then
       DeserializeFlatObject(Result)
+    else if RttiType.Handle = TypeInfo(TValue) then
+      Result := Converter.ConvertValue(SerializedValue)
     else
       DeserializeProperties(Converter, Result, SerializedValue, RttiType);
   end;
