@@ -200,6 +200,8 @@ type
     procedure WhenSerializeAFieldWithARecordTypeCantRaiseAnyError;
     [Test]
     procedure WhenDeserializeARecordWithAFieldWithARecordTypeCantRaiseAnyError;
+    [Test]
+    procedure WhenThePropertyTypeIsATValueRecordMustSerializeTheValueLoadedInThePropertyAndNoTheRecord;
   end;
 
   TConverterMock = class(TInterfacedObject, IBluePrintConverter)
@@ -526,6 +528,13 @@ type
     property Field3: TMyClass read FField3 write SetField3;
   end;
 
+  TMyClassWithTValueProperty = class
+  private
+    FField: TValue;
+  published
+    property Field: TValue read FField write FField;
+  end;
+
   TMyRecord = record
   public
     Field: String;
@@ -536,6 +545,10 @@ type
   private
     Field: String;
     Field2: Integer;
+  public
+    // Just to remove the hint
+    property F: String read Field;
+    property F2: Integer read Field2;
   end;
 
   TMyRecordWithRecordValue = record
@@ -1795,6 +1808,19 @@ begin
   Assert.AreEqual(TMyClassWithEnumerator.Enumerator.Value2, Value.MyEnumerator);
 
   Value.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenThePropertyTypeIsATValueRecordMustSerializeTheValueLoadedInThePropertyAndNoTheRecord;
+begin
+  var MyClass := TMyClassWithTValueProperty.Create;
+  MyClass.Field := 'abc';
+
+  var Value := Serialize(MyClass);
+
+  Assert.AreEqual(TMockConvertedValue, Value.Properties[0].Value.ClassType);
+  Assert.AreEqual('abc', Value.Properties[0].Value.AsConvertedValue.Value);
+
+  MyClass.Free;
 end;
 
 procedure TBluePrintSerializerTest.WhenThePropertyValueIsntSerializedMustCallTheConvertValueFromTheConverterHasExpected;

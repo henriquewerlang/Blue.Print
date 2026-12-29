@@ -1935,7 +1935,9 @@ var
 
   function SerializeObject: TValue;
   begin
-    if DataMemberType.HasAttribute<FlatAttribute> then
+    if DataMemberType.Handle = TypeInfo(TValue) then
+      Result := SerializeValue(Converter, DataMemberValue.AsType<TValue>)
+    else if DataMemberType.HasAttribute<FlatAttribute> then
       Result := SerializeFlatClass(DataMemberValue)
     else
     begin
