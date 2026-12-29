@@ -15,7 +15,7 @@ type
     function CreateValue(const Value: TValue): TValue;
     function GetArrayItems(const SerializedValue: TValue): TArray<TValue>;
     function GetFields(const SerializedObject: TValue): TArray<TFieldInfo>;
-    function GetPropertyValueType(const PropertyValue: TValue): TPropertyValueType;
+    function GetSerializedValueType(const SerializedValue: TValue): TSerializedValueType;
     function LoadFromStream(const Stream: TStream): TValue;
     function SaveToStream(const SerializedObject: TValue): TStream;
 
@@ -88,7 +88,7 @@ begin
 
 end;
 
-function TBluePrintJSONConverter.GetPropertyValueType(const PropertyValue: TValue): TPropertyValueType;
+function TBluePrintJSONConverter.GetSerializedValueType(const SerializedValue: TValue): TSerializedValueType;
 begin
 
 end;

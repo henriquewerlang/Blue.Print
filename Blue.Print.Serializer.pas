@@ -35,7 +35,7 @@ type
   end;
 
   TFieldInfo = TPair<String, TValue>;
-  TPropertyValueType = (Empty, Text, &Object, List);
+  TSerializedValueType = (Empty, Text, &Object, List);
 
   IBluePrintConverter = interface
     ['{71A40A0E-BCC9-4ED7-B356-398B6677D10D}']
@@ -47,7 +47,7 @@ type
     function ConvertValue(const SerializedValue: TValue): String;
     function GetArrayItems(const SerializedValue: TValue): TArray<TValue>;
     function GetFields(const SerializedObject: TValue): TArray<TFieldInfo>;
-    function GetPropertyValueType(const PropertyValue: TValue): TPropertyValueType;
+    function GetSerializedValueType(const SerializedValue: TValue): TSerializedValueType;
     function LoadFromStream(const Stream: TStream): TValue;
     function SaveToStream(const SerializedObject: TValue): TStream;
 
@@ -1704,13 +1704,13 @@ function TBluePrintSerializer.DeserializeValue(const Converter: IBluePrintConver
 
   begin
     PropertyValue := TValue.Empty;
-    var ValueType := Converter.GetPropertyValueType(SerializedValue);
+    var ValueType := Converter.GetSerializedValueType(SerializedValue);
 
     for RttiProperty in GetPublishedProperties(RttiType) do
     begin
       var PropertyKind := RttiProperty.PropertyType.TypeKind;
 
-      if ValueType = TPropertyValueType.Text then
+      if ValueType = TSerializedValueType.Text then
       begin
         var ConvertedValue := Converter.ConvertValue(SerializedValue);
 
@@ -1721,9 +1721,9 @@ function TBluePrintSerializer.DeserializeValue(const Converter: IBluePrintConver
         else if (PropertyKind = tkEnumeration) and TryConvertToEnumerator(RttiProperty.PropertyType, ConvertedValue, PropertyValue) then
           RttiProperty.SetValue(Intance.AsObject, PropertyValue)
       end
-      else if (PropertyKind in [tkArray, tkDynArray]) and (ValueType = TPropertyValueType.List) then
+      else if (PropertyKind in [tkArray, tkDynArray]) and (ValueType = TSerializedValueType.List) then
         RttiProperty.SetValue(Intance.AsObject, DeserializeArray(RttiProperty.PropertyType))
-      else if (PropertyKind = tkClass) and (ValueType = TPropertyValueType.Object) then
+      else if (PropertyKind = tkClass) and (ValueType = TSerializedValueType.Object) then
       begin
         var LoadedObject := DeserializeProperties(Converter, TValue.Empty, SerializedValue, RttiProperty.PropertyType);
 

@@ -200,12 +200,12 @@ type
     function GetFields(const SerializedObject: TValue): TArray<TFieldInfo>;
     function GetMockObject(const SerializedObject: TValue): TMockObject;
     function GetMockValue(const Value: TValue): TMockValue;
-    function GetPropertyValueType(const PropertyValue: TValue): TPropertyValueType;
+    function GetSerializedValueType(const SerializedValue: TValue): TSerializedValueType;
     function LoadFromStream(const Stream: TStream): TValue;
     function SaveToStream(const SerializedObject: TValue): TStream;
 
     procedure AppendArrayItem(const SerializedArray, SerializedValue: TValue);
-    procedure LoadPropertyValue(const SerializedProperty: TValue; const PropertyValue: TValue);
+    procedure LoadPropertyValue(const SerializedProperty, SerializedValue: TValue);
   end;
 
   TConverterMockMainObject = class(TConverterMock, IBluePrintConverter)
@@ -1848,18 +1848,18 @@ begin
     raise ENotConvertedValue.Create('Must call convert value first!');
 end;
 
-function TConverterMock.GetPropertyValueType(const PropertyValue: TValue): TPropertyValueType;
+function TConverterMock.GetSerializedValueType(const SerializedValue: TValue): TSerializedValueType;
 begin
-  var Value := GetMockValue(PropertyValue);
+  var Value := GetMockValue(SerializedValue);
 
   if not Assigned(Value) then
-    Result := TPropertyValueType.Empty
+    Result := TSerializedValueType.Empty
   else if Value is TMockArray then
-    Result := TPropertyValueType.List
+    Result := TSerializedValueType.List
   else if Value is TMockObject then
-    Result := TPropertyValueType.Object
+    Result := TSerializedValueType.Object
   else if Value is TMockConvertedValue then
-    Result := TPropertyValueType.Text
+    Result := TSerializedValueType.Text
   else
     Abort;
 end;
@@ -1871,11 +1871,11 @@ begin
   Result := TValue.From(Result);
 end;
 
-procedure TConverterMock.LoadPropertyValue(const SerializedProperty: TValue; const PropertyValue: TValue);
+procedure TConverterMock.LoadPropertyValue(const SerializedProperty, SerializedValue: TValue);
 begin
   var PropertyMock := SerializedProperty.AsType<TMockProperty>;
 
-  PropertyMock.Value := GetMockValue(PropertyValue);
+  PropertyMock.Value := GetMockValue(SerializedValue);
 end;
 
 function TConverterMock.SaveToStream(const SerializedObject: TValue): TStream;
