@@ -68,6 +68,10 @@ type
     procedure WhenTheJSONValueIsAStringMustReturnTheTextType;
     [Test]
     procedure WhenTheJSONValueIsANumberMustReturnTheTextType;
+    [Test]
+    procedure WhenLoadTheValueFromAStreamMustReturnTheJSONValueHasExpected;
+    [Test]
+    procedure WhenLoadFromAStreamAndTheStreamTypeIsntABytesStreamMustCopyTheValueAndLoadTheJSONHasExpected;
   end;
 
 implementation
@@ -347,6 +351,25 @@ begin
   Value.AsObject.Free;
 end;
 
+procedure TBluePrintJSONConverterTest.WhenLoadFromAStreamAndTheStreamTypeIsntABytesStreamMustCopyTheValueAndLoadTheJSONHasExpected;
+begin
+  var Stream := TMemoryStream.Create;
+
+  Stream.WriteData(AnsiChar('1'));
+  Stream.WriteData(AnsiChar('2'));
+  Stream.WriteData(AnsiChar('3'));
+
+  var Value := FConverter.LoadFromStream(Stream);
+
+  Assert.IsFalse(Value.IsEmpty);
+
+  Assert.AreEqual(TJSONNumber, Value.AsObject.ClassType);
+
+  Value.AsObject.Free;
+
+  Stream.Free;
+end;
+
 procedure TBluePrintJSONConverterTest.WhenLoadThePropertyValueMustLoadThePairValueHasExpected;
 begin
   var JSONObject := TJSONObject.Create;
@@ -375,6 +398,21 @@ begin
   Stream.Free;
 
   JSONObject.AsObject.Free
+end;
+
+procedure TBluePrintJSONConverterTest.WhenLoadTheValueFromAStreamMustReturnTheJSONValueHasExpected;
+begin
+  var Stream := TStringStream.Create('{}');
+
+  var Value := FConverter.LoadFromStream(Stream);
+
+  Assert.IsFalse(Value.IsEmpty);
+
+  Assert.AreEqual(TJSONObject, Value.AsObject.ClassType);
+
+  Value.AsObject.Free;
+
+  Stream.Free;
 end;
 
 procedure TBluePrintJSONConverterTest.WhenTheJSONValueIsAnArrayMustReturnTheListType;

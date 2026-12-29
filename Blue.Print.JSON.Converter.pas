@@ -106,7 +106,25 @@ end;
 
 function TBluePrintJSONConverter.LoadFromStream(const Stream: TStream): TValue;
 begin
+  var ByteStream: TBytesStream;
+  var ByteStreamCreated: TBytesStream := nil;
 
+  if Stream is TBytesStream then
+    ByteStream := Stream as TBytesStream
+  else
+  begin
+    ByteStreamCreated := TBytesStream.Create;
+
+    ByteStream := ByteStreamCreated;
+
+    ByteStreamCreated.LoadFromStream(Stream);
+  end;
+
+  try
+    Result := TJSONValue.ParseJSONValue(ByteStream.Bytes, 0, ByteStream.Size);
+  finally
+    ByteStreamCreated.Free;
+  end;
 end;
 
 procedure TBluePrintJSONConverter.LoadPropertyValue(const SerializedProperty, SerializedValue: TValue);
