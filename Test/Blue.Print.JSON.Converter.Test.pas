@@ -58,6 +58,16 @@ type
     procedure MustLoadTheFieldNameWhenGetTheFieldList;
     [Test]
     procedure MustLoadTheFieldValuesWhenGetTheFieldList;
+    [Test]
+    procedure WhenTheValueIsEmptyMustReturnTheEmptyValueInTheType;
+    [Test]
+    procedure WhenTheJSONValueIsAnObjectMustReturnTheObjectType;
+    [Test]
+    procedure WhenTheJSONValueIsAnArrayMustReturnTheListType;
+    [Test]
+    procedure WhenTheJSONValueIsAStringMustReturnTheTextType;
+    [Test]
+    procedure WhenTheJSONValueIsANumberMustReturnTheTextType;
   end;
 
 implementation
@@ -365,6 +375,51 @@ begin
   Stream.Free;
 
   JSONObject.AsObject.Free
+end;
+
+procedure TBluePrintJSONConverterTest.WhenTheJSONValueIsAnArrayMustReturnTheListType;
+begin
+  var Value := TJSONArray.Create;
+
+  Assert.AreEqual(TSerializedValueType.List, FConverter.GetSerializedValueType(Value));
+
+  Value.Free;
+end;
+
+procedure TBluePrintJSONConverterTest.WhenTheJSONValueIsAnObjectMustReturnTheObjectType;
+begin
+  var Value := TJSONObject.Create;
+
+  Assert.AreEqual(TSerializedValueType.Object, FConverter.GetSerializedValueType(Value));
+
+  Value.Free;
+end;
+
+procedure TBluePrintJSONConverterTest.WhenTheJSONValueIsANumberMustReturnTheTextType;
+begin
+  var Value := TJSONNumber.Create;
+
+  Assert.AreEqual(TSerializedValueType.Text, FConverter.GetSerializedValueType(Value));
+
+  Value.Free;
+end;
+
+procedure TBluePrintJSONConverterTest.WhenTheJSONValueIsAStringMustReturnTheTextType;
+begin
+  var Value := TJSONString.Create;
+
+  Assert.AreEqual(TSerializedValueType.Text, FConverter.GetSerializedValueType(Value));
+
+  Value.Free;
+end;
+
+procedure TBluePrintJSONConverterTest.WhenTheValueIsEmptyMustReturnTheEmptyValueInTheType;
+begin
+  var Value := TJSONNull.Create;
+
+  Assert.AreEqual(TSerializedValueType.Empty, FConverter.GetSerializedValueType(Value));
+
+  Value.Free;
 end;
 
 procedure TBluePrintJSONConverterTest.WhenTryToCreateAnInvalidValueMustRaiseAnAbortException;

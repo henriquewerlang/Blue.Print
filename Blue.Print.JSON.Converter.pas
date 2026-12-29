@@ -94,7 +94,14 @@ end;
 
 function TBluePrintJSONConverter.GetSerializedValueType(const SerializedValue: TValue): TSerializedValueType;
 begin
-
+  if SerializedValue.IsType<TJSONObject> then
+    Result := TSerializedValueType.Object
+  else if SerializedValue.IsType<TJSONArray> then
+    Result := TSerializedValueType.List
+  else if SerializedValue.IsType<TJSONNull> then
+    Result := TSerializedValueType.Empty
+  else
+    Result := TSerializedValueType.Text;
 end;
 
 function TBluePrintJSONConverter.LoadFromStream(const Stream: TStream): TValue;
