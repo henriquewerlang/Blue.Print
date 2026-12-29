@@ -186,11 +186,25 @@ type
     procedure WhenTheFieldValueIsNullInTheObjectCantLoadThePropertyValue;
     [Test]
     procedure WhenTheDynamicPropertyHasAPatterPropertyAttributeMustLoadOnlyTheFieldWithTheSamePatternInTheProperty;
+    [Test]
+    procedure WhenSerializeAnRecordCantRaiseAnyError;
+    [Test]
+    procedure WhenSerializeARecordMustLoadAllFieldsInTheSerializedValue;
+    [Test]
+    procedure OnlyPulicFieldCanBeSerializedInARecordType;
+    [Test]
+    procedure WhenDeserializeARecordCantRaiseAnyError;
+    [Test]
+    procedure TheFieldOfTheRecordMustBeLoadedWithTheValuesHasExpected;
+    [Test]
+    procedure WhenSerializeAFieldWithARecordTypeCantRaiseAnyError;
+    [Test]
+    procedure WhenDeserializeARecordWithAFieldWithARecordTypeCantRaiseAnyError;
   end;
 
   TConverterMock = class(TInterfacedObject, IBluePrintConverter)
   protected
-    function AppendProperty(const SerializedObject: TValue; const RttiProperty: TRttiProperty; const FieldName: String): TValue;
+    function AppendProperty(const SerializedObject: TValue; const RttiDataMember: TRttiDataMember; const FieldName: String): TValue;
     function ConvertValue(const SerializedValue: TValue): String;
     function CreateArray: TValue;
     function CreateMainObject(const RttiType: TRttiType): TValue;
@@ -510,6 +524,23 @@ type
     property Field: String read FField write SetField;
     property Field2: Integer read FField2 write SetField2;
     property Field3: TMyClass read FField3 write SetField3;
+  end;
+
+  TMyRecord = record
+  public
+    Field: String;
+    Field2: Integer;
+  end;
+
+  TMyRecordWithPrivateFields = record
+  private
+    Field: String;
+    Field2: Integer;
+  end;
+
+  TMyRecordWithRecordValue = record
+  public
+    Field: TMyRecord;
   end;
 
 const
@@ -908,6 +939,15 @@ begin
   Value.Free;
 end;
 
+procedure TBluePrintSerializerTest.OnlyPulicFieldCanBeSerializedInARecordType;
+begin
+  var MyRecord: TMyRecordWithPrivateFields;
+
+  var Value := Serialize(TValue.From(MyRecord));
+
+  Assert.AreEqual(0, Length(Value.Properties));
+end;
+
 function TBluePrintSerializerTest.Serialize(const Value: TValue): TMockObject;
 begin
   var Stream := FSerializer.Serialize(BLUE_PRINT_TEST_CONTENT, Value);
@@ -958,6 +998,18 @@ begin
   Assert.AreEqual(TMyClassWithEnumerator.Enumerator.Value3, Value.MyEnumerator);
 
   Value.Free;
+end;
+
+procedure TBluePrintSerializerTest.TheFieldOfTheRecordMustBeLoadedWithTheValuesHasExpected;
+begin
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('Field').Value := TMockConvertedValue.Create('aaa');
+  FMockObject.AddProperty('Field2').Value := TMockConvertedValue.Create('123');
+
+  var Value := Deserialize<TMyRecord>;
+
+  Assert.AreEqual('aaa', Value.Field);
+  Assert.AreEqual(123, Value.Field2);
 end;
 
 procedure TBluePrintSerializerTest.TheFlatObjectMustLoadAllPropertiesValuesHasExpected;
@@ -1125,6 +1177,35 @@ begin
   Value.Free;
 end;
 
+procedure TBluePrintSerializerTest.WhenDeserializeARecordCantRaiseAnyError;
+begin
+  FMockObject := TMockObject.Create;
+  FMockObject.AddProperty('Field').Value := TMockConvertedValue.Create('aaa');
+  FMockObject.AddProperty('Field2').Value := TMockConvertedValue.Create('123');
+
+  Assert.WillNotRaise(
+    procedure
+    begin
+      Deserialize<TMyRecord>;
+    end);
+end;
+
+procedure TBluePrintSerializerTest.WhenDeserializeARecordWithAFieldWithARecordTypeCantRaiseAnyError;
+begin
+  FMockObject := TMockObject.Create;
+  var MockObject := TMockObject.Create;
+  MockObject.AddProperty('Field').Value := TMockConvertedValue.Create('aaa');
+  MockObject.AddProperty('Field2').Value := TMockConvertedValue.Create('123');
+
+  FMockObject.AddProperty('Field').Value := MockObject;
+
+  Assert.WillNotRaise(
+    procedure
+    begin
+      Deserialize<TMyRecordWithRecordValue>;
+    end);
+end;
+
 procedure TBluePrintSerializerTest.WhenDeserializingAnObjectValueMustCreateTheInstanceHasExpected;
 begin
   FMockObject := TMockObject.Create;
@@ -1231,6 +1312,17 @@ begin
   MyClass.Free;
 end;
 
+procedure TBluePrintSerializerTest.WhenSerializeAFieldWithARecordTypeCantRaiseAnyError;
+begin
+  var MyRecord: TMyRecordWithRecordValue;
+
+  Assert.WillNotRaise(
+    procedure
+    begin
+      Serialize(TValue.From(MyRecord));
+    end);
+end;
+
 procedure TBluePrintSerializerTest.WhenSerializeAnObjectMustCreateTheObjectFirst;
 begin
   var MyClass := TMyClass.Create;
@@ -1241,6 +1333,26 @@ begin
   Assert.AreEqual('TMyClass', Value.Name);
 
   MyClass.Free;
+end;
+
+procedure TBluePrintSerializerTest.WhenSerializeAnRecordCantRaiseAnyError;
+begin
+  var MyRecord: TMyRecord;
+
+  Assert.WillNotRaise(
+    procedure
+    begin
+      Serialize(TValue.From(MyRecord));
+    end);
+end;
+
+procedure TBluePrintSerializerTest.WhenSerializeARecordMustLoadAllFieldsInTheSerializedValue;
+begin
+  var MyRecord: TMyRecord;
+
+  var Value := Serialize(TValue.From(MyRecord));
+
+  Assert.AreEqual(2, Length(Value.Properties));
 end;
 
 procedure TBluePrintSerializerTest.WhenSerializeMustPassTheRttiPropertyInformationHasExpected;
@@ -1775,9 +1887,9 @@ begin
   ArrayList.Items := ArrayList.Items + [GetMockValue(SerializedValue)];
 end;
 
-function TConverterMock.AppendProperty(const SerializedObject: TValue; const RttiProperty: TRttiProperty; const FieldName: String): TValue;
+function TConverterMock.AppendProperty(const SerializedObject: TValue; const RttiDataMember: TRttiDataMember; const FieldName: String): TValue;
 begin
-  if not Assigned(RttiProperty) then
+  if not Assigned(RttiDataMember) then
     raise ENoRttiProperty.Create('No property information');
 
   Result := GetMockObject(SerializedObject).AddProperty(FieldName);
@@ -1812,7 +1924,10 @@ end;
 
 function TConverterMock.CreateValue(const Value: TValue): TValue;
 begin
-  Result := TMockConvertedValue.Create(Value.ToString);
+  if Value.Kind in [tkClass, tkRecord, tkMRecord] then
+    Abort
+  else
+    Result := TMockConvertedValue.Create(Value.ToString);
 end;
 
 function TConverterMock.GetArrayItems(const SerializedValue: TValue): TArray<TValue>;

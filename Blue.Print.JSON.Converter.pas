@@ -7,7 +7,7 @@ uses System.Rtti, System.Classes, System.SysUtils, Blue.Print.Serializer;
 type
   TBluePrintJSONConverter = class(TInterfacedObject, IBluePrintConverter)
   private
-    function AppendProperty(const SerializedObject: TValue; const RttiProperty: TRttiProperty; const FieldName: String): TValue;
+    function AppendProperty(const SerializedObject: TValue; const RttiDataMember: TRttiDataMember; const FieldName: String): TValue;
     function ConvertValue(const SerializedValue: TValue): String;
     function CreateArray: TValue;
     function CreateMainObject(const RttiType: TRttiType): TValue;
@@ -34,7 +34,7 @@ begin
   SerializedArray.AsType<TJSONArray>.AddElement(ArrayItem.AsType<TJSONValue>);
 end;
 
-function TBluePrintJSONConverter.AppendProperty(const SerializedObject: TValue; const RttiProperty: TRttiProperty; const FieldName: String): TValue;
+function TBluePrintJSONConverter.AppendProperty(const SerializedObject: TValue; const RttiDataMember: TRttiDataMember; const FieldName: String): TValue;
 begin
   var JSONObject := SerializedObject.AsType<TJSONObject>;
   var JSONPair := TJSONPair.Create(FieldName, nil);

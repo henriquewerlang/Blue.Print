@@ -39,7 +39,7 @@ type
 
   IBluePrintConverter = interface
     ['{71A40A0E-BCC9-4ED7-B356-398B6677D10D}']
-    function AppendProperty(const SerializedObject: TValue; const RttiProperty: TRttiProperty; const FieldName: String): TValue;
+    function AppendProperty(const SerializedObject: TValue; const DataMember: TRttiDataMember; const FieldName: String): TValue;
     function CreateArray: TValue;
     function CreateMainObject(const RttiType: TRttiType): TValue;
     function CreateObject(const RttiType: TRttiType): TValue;
@@ -70,18 +70,24 @@ type
 
     class procedure SetConverter(const ContentType: String; const Value: IBluePrintConverter); static;
 
-    function CreateObject(const RttiType: TRttiType): TObject;
+    function CreateInstance(const RttiType: TRttiType): TValue;
     function Deserialize(const ContentType: String; const TypeInfo: PTypeInfo; const Stream: TStream): TValue;
     function DeserializeProperties(const Converter: IBluePrintConverter; Instance: TValue; const SerializedObject: TValue; const RttiType: TRttiType): TValue;
     function DeserializeValue(const Converter: IBluePrintConverter; const RttiType: TRttiType; const SerializedValue: TValue): TValue;
+    function GetArrayItemType(const RttiType: TRttiType): TRttiType;
+    function GetDataMemberType(const RttiDataMember: TRttiDataMember): TRttiType;
+    function GetDataMemberValue(const Instance: TValue; const RttiDataMember: TRttiDataMember): TValue;
     function GetEnumeratorNames(const RttiType: TRttiType): TArray<String>;
-    function GetFieldNameFromProperty(const RttiProperty: TRttiProperty): String;
-    function GetPublishedProperties(const RttiType: TRttiType): TArray<TRttiInstanceProperty>;
-    function GetPublishedStoredProperties(const Instance: TValue): TArray<TRttiInstanceProperty>;
+    function GetFieldNameFromProperty(const RttiDataMember: TRttiDataMember): String;
+    function GetInstancePointer(const Instance: TValue): Pointer;
+    function GetPublishedDataMembers(const RttiType: TRttiType): TArray<TRttiDataMember>;
+    function GetPublishedStoredDataMembers(const Instance: TValue): TArray<TRttiDataMember>;
     function Serialize(const ContentType: String; const Value: TValue): TStream;
-    function SerializePropertyValue(const Converter: IBluePrintConverter; const PropertyValue: TValue): TValue;
+    function SerializeValue(const Converter: IBluePrintConverter; const DataMemberValue: TValue): TValue;
 
+    procedure LoadDynamicFields(const DynamicType: TRttiType; var KeyField, ValueField: TRttiField);
     procedure SerializeProperties(const Converter: IBluePrintConverter; const Instance, SerializedObject: TValue; const RttiType: TRttiType);
+    procedure SetDataMemberValue(const Instance: TValue; const RttiDataMember: TRttiDataMember; const Value: TValue);
   public
     class constructor Create;
 
@@ -1519,9 +1525,12 @@ begin
   FRttiContext := TRttiContext.Create;
 end;
 
-function TBluePrintSerializer.CreateObject(const RttiType: TRttiType): TObject;
+function TBluePrintSerializer.CreateInstance(const RttiType: TRttiType): TValue;
 begin
-  Result := RttiType.AsInstance.MetaclassType.Create;
+  if RttiType.IsInstance then
+    Result := RttiType.AsInstance.MetaclassType.Create
+  else
+    TValue.Make(nil, RttiType.Handle, Result);
 end;
 
 function TBluePrintSerializer.Deserialize(const ContentType: String; const TypeInfo: PTypeInfo; const Stream: TStream): TValue;
@@ -1530,7 +1539,7 @@ begin
   var RttiType := RttiContext.GetType(TypeInfo);
   var SerializedObject := Converter.LoadFromStream(Stream);
 
-  Result := CreateObject(RttiType);
+  Result := CreateInstance(RttiType);
 
   try
     DeserializeProperties(Converter, Result, SerializedObject, RttiType);
@@ -1546,22 +1555,22 @@ end;
 
 function TBluePrintSerializer.DeserializeProperties(const Converter: IBluePrintConverter; Instance: TValue; const SerializedObject: TValue; const RttiType: TRttiType): TValue;
 var
-  RttiProperty: TRttiProperty;
+  RttiDataMember: TRttiDataMember;
   SerializedField: TFieldInfo;
 
-  function FindProperty(var RttiProperty: TRttiProperty): Boolean;
+  function FindProperty(var RttiDataMember: TRttiDataMember): Boolean;
 
-    function CheckDynamicProperty(const RttiProperty: TRttiProperty): Boolean;
+    function CheckDynamicProperty(const RttiDataMember: TRttiDataMember): Boolean;
     begin
-      var PatternAttribute := RttiProperty.GetAttribute<PatternPropertyAttribute>;
-      Result := RttiProperty.PropertyType.IsDynamicProperty and (not Assigned(PatternAttribute) or TRegEx.IsMatch(SerializedField.Key, PatternAttribute.Regex));
+      var PatternAttribute := RttiDataMember.GetAttribute<PatternPropertyAttribute>;
+      Result := GetDataMemberType(RttiDataMember).IsDynamicProperty and (not Assigned(PatternAttribute) or TRegEx.IsMatch(SerializedField.Key, PatternAttribute.Regex));
     end;
 
   begin
-    for var FindProperty in GetPublishedProperties(RttiType) do
+    for var FindProperty in GetPublishedDataMembers(RttiType) do
       if (GetFieldNameFromProperty(FindProperty) = SerializedField.Key) or CheckDynamicProperty(FindProperty) then
       begin
-        RttiProperty := FindProperty;
+        RttiDataMember := FindProperty;
 
         Exit(True);
       end;
@@ -1569,12 +1578,12 @@ var
     Result := False;
   end;
 
-  function GetInstance: TObject;
+  function GetInstance: TValue;
   begin
     if Instance.IsEmpty then
-      Instance := CreateObject(RttiType);
+      Instance := CreateInstance(RttiType);
 
-    Result := Instance.AsObject;
+    Result := Instance;
   end;
 
   function DeserializeDynamicPropertyValue: TValue;
@@ -1582,38 +1591,45 @@ var
     function DeserializeDynamicValue(const DynamicType: TRttiType): TValue;
     begin
       var DynamicValue: TValue;
+      var KeyField: TRttiField;
+      var ValueField: TRttiField;
+
+      LoadDynamicFields(DynamicType, KeyField, ValueField);
 
       TValue.Make(nil, DynamicType.Handle, Result);
 
-      DynamicType.GetField('Key').SetValue(Result.GetReferenceToRawData, SerializedField.Key);
-      DynamicType.GetField('Value').SetValue(Result.GetReferenceToRawData, DeserializeValue(Converter, DynamicType.GetField('Value').FieldType, SerializedField.Value));
+      SetDataMemberValue(Result, KeyField, SerializedField.Key);
+
+      SetDataMemberValue(Result, ValueField, DeserializeValue(Converter, ValueField.FieldType, SerializedField.Value));
     end;
 
   begin
-    var CurrentPropertyValue := RttiProperty.GetValue(GetInstance);
+    var CurrentPropertyValue := GetDataMemberValue(GetInstance, RttiDataMember);
     var NewPropertyValue: TArray<TValue> := nil;
-    var PropertyType := TRttiDynamicArrayType(RttiProperty.PropertyType);
+    var RttiDataMemberType := GetDataMemberType(RttiDataMember);
 
     for var A := 0 to Pred(CurrentPropertyValue.GetArrayLength) do
       NewPropertyValue := NewPropertyValue + [CurrentPropertyValue.GetArrayElement(A)];
 
-    NewPropertyValue := NewPropertyValue + [DeserializeDynamicValue(PropertyType.ElementType)];
+    NewPropertyValue := NewPropertyValue + [DeserializeDynamicValue(GetArrayItemType(RttiDataMemberType))];
 
-    Result := TValue.FromArray(PropertyType.Handle, NewPropertyValue);
+    Result := TValue.FromArray(RttiDataMemberType.Handle, NewPropertyValue);
   end;
 
   function DeserializePropertyValue: TValue;
   begin
-    if RttiProperty.PropertyType.IsDynamicProperty then
+    var DataMemberType := GetDataMemberType(RttiDataMember);
+
+    if DataMemberType.IsDynamicProperty then
       Result := DeserializeDynamicPropertyValue
     else
-      Result := DeserializeValue(Converter, RttiProperty.PropertyType, SerializedField.Value);
+      Result := DeserializeValue(Converter, DataMemberType, SerializedField.Value);
   end;
 
 begin
   for SerializedField in Converter.GetFields(SerializedObject) do
-    if not SerializedField.Value.IsEmpty and FindProperty(RttiProperty) then
-      RttiProperty.SetValue(GetInstance, DeserializePropertyValue);
+    if not SerializedField.Value.IsEmpty and FindProperty(RttiDataMember) then
+      SetDataMemberValue(GetInstance, RttiDataMember, DeserializePropertyValue);
 
   Result := Instance;
 end;
@@ -1676,17 +1692,8 @@ function TBluePrintSerializer.DeserializeValue(const Converter: IBluePrintConver
   end;
 
   function DeserializeArray(const RttiType: TRttiType): TValue;
-
-    function GetArrayItemType: TRttiType;
-    begin
-      if RttiType is TRttiDynamicArrayType then
-        Result := TRttiDynamicArrayType(RttiType).ElementType
-      else
-        Result := TRttiArrayType(RttiType).ElementType;
-    end;
-
   begin
-    var ArrayItemType := GetArrayItemType;
+    var ArrayItemType := GetArrayItemType(RttiType);
     var Items: TArray<TValue> := nil;
 
     for var ArrayItem in Converter.GetArrayItems(SerializedValue) do
@@ -1698,42 +1705,43 @@ function TBluePrintSerializer.DeserializeValue(const Converter: IBluePrintConver
   procedure DeserializeFlatObject(const Intance: TValue);
   var
     PropertyValue: TValue;
-    RttiProperty: TRttiProperty;
+    RttiDataMember: TRttiDataMember;
 
   begin
     PropertyValue := TValue.Empty;
     var ValueType := Converter.GetSerializedValueType(SerializedValue);
 
-    for RttiProperty in GetPublishedProperties(RttiType) do
+    for RttiDataMember in GetPublishedDataMembers(RttiType) do
     begin
-      var PropertyKind := RttiProperty.PropertyType.TypeKind;
+      var DataMemberType := GetDataMemberType(RttiDataMember);
+      var PropertyKind := DataMemberType.TypeKind;
 
       if ValueType = TSerializedValueType.Text then
       begin
         var ConvertedValue := Converter.ConvertValue(SerializedValue);
 
         if (PropertyKind in [tkInteger, tkInt64, tkFloat]) and TryConvertToInteger(ConvertedValue, PropertyValue) then
-          RttiProperty.SetValue(Intance.AsObject, PropertyValue)
+          SetDataMemberValue(Intance, RttiDataMember, PropertyValue)
         else if (PropertyKind = tkFloat) and TryConvertToFloat(ConvertedValue, PropertyValue) then
-          RttiProperty.SetValue(Intance.AsObject, PropertyValue)
-        else if (PropertyKind = tkEnumeration) and TryConvertToEnumerator(RttiProperty.PropertyType, ConvertedValue, PropertyValue) then
-          RttiProperty.SetValue(Intance.AsObject, PropertyValue)
+          SetDataMemberValue(Intance, RttiDataMember, PropertyValue)
+        else if (PropertyKind = tkEnumeration) and TryConvertToEnumerator(DataMemberType, ConvertedValue, PropertyValue) then
+          SetDataMemberValue(Intance, RttiDataMember, PropertyValue)
       end
       else if (PropertyKind in [tkArray, tkDynArray]) and (ValueType = TSerializedValueType.List) then
-        RttiProperty.SetValue(Intance.AsObject, DeserializeArray(RttiProperty.PropertyType))
+        SetDataMemberValue(Intance, RttiDataMember, DeserializeArray(DataMemberType))
       else if (PropertyKind = tkClass) and (ValueType = TSerializedValueType.Object) then
       begin
-        var LoadedObject := DeserializeProperties(Converter, TValue.Empty, SerializedValue, RttiProperty.PropertyType);
+        var LoadedObject := DeserializeProperties(Converter, TValue.Empty, SerializedValue, DataMemberType);
 
         if not LoadedObject.IsEmpty then
-          RttiProperty.SetValue(Intance.AsObject, LoadedObject);
+          SetDataMemberValue(Intance, RttiDataMember, LoadedObject);
       end;
     end;
   end;
 
   function DeserializeObject: TValue;
   begin
-    Result := CreateObject(RttiType);
+    Result := CreateInstance(RttiType);
 
     if RttiType.HasAttribute<FlatAttribute> then
       DeserializeFlatObject(Result)
@@ -1744,7 +1752,7 @@ function TBluePrintSerializer.DeserializeValue(const Converter: IBluePrintConver
 begin
   case RttiType.TypeKind of
     tkArray, tkDynArray: Result := DeserializeArray(RttiType);
-    tkClass: Result := DeserializeObject;
+    tkClass, tkMRecord, tkRecord: Result := DeserializeObject;
     tkEnumeration: Result := ConvertToEnumerator(RttiType, Converter.ConvertValue(SerializedValue));
     tkInteger, tkInt64: Result := ConvertToInteger(Converter.ConvertValue(SerializedValue));
     tkFloat: Result := ConvertToFloat(Converter.ConvertValue(SerializedValue));
@@ -1759,10 +1767,31 @@ begin
   FRttiContext.Free;
 end;
 
+function TBluePrintSerializer.GetArrayItemType(const RttiType: TRttiType): TRttiType;
+begin
+  if RttiType is TRttiDynamicArrayType then
+    Result := TRttiDynamicArrayType(RttiType).ElementType
+  else
+    Result := TRttiArrayType(RttiType).ElementType;
+end;
+
 class function TBluePrintSerializer.GetConverter(const ContentType: String): IBluePrintConverter;
 begin
   if not FConverters.TryGetValue(ContentType, Result) then
     raise EInvalidContentTypeForConverter.Create(ContentType);
+end;
+
+function TBluePrintSerializer.GetDataMemberType(const RttiDataMember: TRttiDataMember): TRttiType;
+begin
+  if RttiDataMember is TRttiInstanceProperty then
+    Result := TRttiInstanceProperty(RttiDataMember).PropertyType
+  else
+    Result := TRttiField(RttiDataMember).FieldType;
+end;
+
+function TBluePrintSerializer.GetDataMemberValue(const Instance: TValue; const RttiDataMember: TRttiDataMember): TValue;
+begin
+  Result := RttiDataMember.GetValue(GetInstancePointer(Instance));
 end;
 
 function TBluePrintSerializer.GetEnumeratorNames(const RttiType: TRttiType): TArray<String>;
@@ -1777,26 +1806,48 @@ begin
     Result := RttiEnumerator.GetNames;
 end;
 
-function TBluePrintSerializer.GetFieldNameFromProperty(const RttiProperty: TRttiProperty): String;
+function TBluePrintSerializer.GetFieldNameFromProperty(const RttiDataMember: TRttiDataMember): String;
 begin
-  var FieldNameAttribute := RttiProperty.GetAttribute<FieldNameAttribute>;
+  var FieldNameAttribute := RttiDataMember.GetAttribute<FieldNameAttribute>;
 
   if Assigned(FieldNameAttribute) then
     Result := FieldNameAttribute.Name
   else
-    Result := RttiProperty.Name;
+    Result := RttiDataMember.Name;
 end;
 
-function TBluePrintSerializer.GetPublishedProperties(const RttiType: TRttiType): TArray<TRttiInstanceProperty>;
+function TBluePrintSerializer.GetInstancePointer(const Instance: TValue): Pointer;
+begin
+  if Instance.IsObject then
+    Result := Instance.AsObject
+  else
+    Result := Instance.GetReferenceToRawData;
+end;
+
+function TBluePrintSerializer.GetPublishedDataMembers(const RttiType: TRttiType): TArray<TRttiDataMember>;
 begin
   Result := nil;
 
-  for var RttiProperty in RttiType.GetPropertiesInDeclOrder do
-    if RttiProperty.Visibility = mvPublished then
-      Result := Result + [RttiProperty as TRttiInstanceProperty];
+  if RttiType.IsInstance then
+    for var RttiProperty in RttiType.GetPropertiesInDeclOrder do
+      if RttiProperty.Visibility = mvPublished then
+        Result := Result + [RttiProperty];
+
+  if not RttiType.IsInstance then
+    for var RttiField in RttiType.GetFieldsInDeclOrder do
+      if RttiField.Visibility = mvPublic then
+        Result := Result + [RttiField];
 end;
 
-function TBluePrintSerializer.GetPublishedStoredProperties(const Instance: TValue): TArray<TRttiInstanceProperty>;
+function TBluePrintSerializer.GetPublishedStoredDataMembers(const Instance: TValue): TArray<TRttiDataMember>;
+var
+  RttiDataMember: TRttiDataMember;
+
+  function IsDataMemberStored: Boolean;
+  begin
+    Result := not (RttiDataMember is TRttiProperty) or IsStoredProp(Instance.AsObject, (RttiDataMember as TRttiInstanceProperty).PropInfo);
+  end;
+
 begin
   Result := nil;
 
@@ -1804,10 +1855,16 @@ begin
   begin
     var RttiType := RttiContext.GetType(Instance.TypeInfo);
 
-    for var RttiProperty in GetPublishedProperties(RttiType) do
-      if IsStoredProp(Instance.AsObject, TRttiInstanceProperty(RttiProperty).PropInfo) then
-        Result := Result + [RttiProperty as TRttiInstanceProperty];
+    for RttiDataMember in GetPublishedDataMembers(RttiType) do
+      if IsDataMemberStored then
+        Result := Result + [RttiDataMember];
   end;
+end;
+
+procedure TBluePrintSerializer.LoadDynamicFields(const DynamicType: TRttiType; var KeyField, ValueField: TRttiField);
+begin
+  KeyField := DynamicType.GetField('Key');
+  ValueField := DynamicType.GetField('Value');
 end;
 
 function TBluePrintSerializer.Serialize(const ContentType: String; const Value: TValue): TStream;
@@ -1826,53 +1883,65 @@ end;
 
 procedure TBluePrintSerializer.SerializeProperties(const Converter: IBluePrintConverter; const Instance, SerializedObject: TValue; const RttiType: TRttiType);
 var
-  RttiProperty: TRttiProperty;
+  RttiDataMember: TRttiDataMember;
+  RttiDataMemberType: TRttiType;
+  RttiDataMemberValue: TValue;
 
   procedure AddProperty(const Name: String; const Value: TValue);
   begin
-    var SerializedProperty := Converter.AppendProperty(SerializedObject, RttiProperty, Name);
+    var SerializedProperty := Converter.AppendProperty(SerializedObject, RttiDataMember, Name);
 
-    Converter.LoadPropertyValue(SerializedProperty, SerializePropertyValue(Converter, Value));
+    Converter.LoadPropertyValue(SerializedProperty, SerializeValue(Converter, Value));
   end;
 
-  procedure SerializeDynamicProperty(const DynamicPropertyValue: TValue);
+  procedure SerializeDynamicProperty;
   begin
-    for var A := 0 to Pred(DynamicPropertyValue.GetArrayLength) do
-    begin
-      var ArrayItem := DynamicPropertyValue.GetArrayElement(A);
-      var ElementType := RttiContext.GetType(ArrayItem.TypeInfo);
+    var ElementType := GetArrayItemType(RttiDataMemberType);
+    var KeyField: TRttiField;
+    var ValueField: TRttiField;
 
-      AddProperty(ElementType.GetField('Key').GetValue(ArrayItem.GetReferenceToRawData).AsString, ElementType.GetField('Value').GetValue(ArrayItem.GetReferenceToRawData));
+    LoadDynamicFields(ElementType, KeyField, ValueField);
+
+    for var A := 0 to Pred(RttiDataMemberValue.GetArrayLength) do
+    begin
+      var ArrayItemValue := RttiDataMemberValue.GetArrayElement(A);
+
+      AddProperty(GetDataMemberValue(ArrayItemValue, KeyField).AsString, GetDataMemberValue(ArrayItemValue, ValueField));
     end;
   end;
 
 begin
-  for RttiProperty in GetPublishedStoredProperties(Instance) do
-    if RttiProperty.PropertyType.IsDynamicProperty then
-      SerializeDynamicProperty(RttiProperty.GetValue(Instance.AsObject))
+  for RttiDataMember in GetPublishedStoredDataMembers(Instance) do
+  begin
+    RttiDataMemberType := GetDataMemberType(RttiDataMember);
+    RttiDataMemberValue := GetDataMemberValue(Instance, RttiDataMember);
+
+    if RttiDataMemberType.IsDynamicProperty then
+      SerializeDynamicProperty
     else
-      AddProperty(GetFieldNameFromProperty(RttiProperty), RttiProperty.GetValue(Instance.AsObject));
+      AddProperty(GetFieldNameFromProperty(RttiDataMember), RttiDataMemberValue);
+  end;
 end;
 
-function TBluePrintSerializer.SerializePropertyValue(const Converter: IBluePrintConverter; const PropertyValue: TValue): TValue;
+function TBluePrintSerializer.SerializeValue(const Converter: IBluePrintConverter; const DataMemberValue: TValue): TValue;
 var
-  PropertyType: TRttiType;
+  DataMemberType: TRttiType;
 
-  function SerializeFlatClass(const PropertyValue: TValue): TValue;
+  function SerializeFlatClass(const DataMemberValue: TValue): TValue;
   begin
-    for var RttiProperty in GetPublishedStoredProperties(PropertyValue) do
-      Exit(SerializePropertyValue(Converter, RttiProperty.GetValue(PropertyValue.AsObject)));
+    for var RttiDataMember in GetPublishedStoredDataMembers(DataMemberValue) do
+      Exit(SerializeValue(Converter, GetDataMemberValue(DataMemberValue, RttiDataMember)));
   end;
 
   function SerializeObject: TValue;
   begin
-    if PropertyType.HasAttribute<FlatAttribute> then
-      Result := SerializeFlatClass(PropertyValue)
+    if DataMemberType.HasAttribute<FlatAttribute> then
+      Result := SerializeFlatClass(DataMemberValue)
     else
     begin
-      Result := Converter.CreateObject(PropertyType);
+      Result := Converter.CreateObject(DataMemberType);
 
-      SerializeProperties(Converter, PropertyValue, Result, PropertyType);
+      SerializeProperties(Converter, DataMemberValue, Result, DataMemberType);
     end;
   end;
 
@@ -1880,29 +1949,34 @@ var
   begin
     Result := Converter.CreateArray;
 
-    for var A := 0 to Pred(PropertyValue.GetArrayLength) do
-      Converter.AppendArrayItem(Result, SerializePropertyValue(Converter, PropertyValue.GetArrayElement(A)));
+    for var A := 0 to Pred(DataMemberValue.GetArrayLength) do
+      Converter.AppendArrayItem(Result, SerializeValue(Converter, DataMemberValue.GetArrayElement(A)));
   end;
 
   function CreateEnumerator: TValue;
   begin
-    Result := Converter.CreateValue(GetEnumeratorNames(PropertyType)[PropertyValue.AsOrdinal]);
+    Result := Converter.CreateValue(GetEnumeratorNames(DataMemberType)[DataMemberValue.AsOrdinal]);
   end;
 
 begin
-  PropertyType := RttiContext.GetType(PropertyValue.TypeInfo);
+  DataMemberType := RttiContext.GetType(DataMemberValue.TypeInfo);
 
-  case PropertyType.TypeKind of
+  case DataMemberType.TypeKind of
     tkArray, tkDynArray: Result := CreateArray;
-    tkClass: Result := SerializeObject;
+    tkClass, tkMRecord, tkRecord: Result := SerializeObject;
     tkEnumeration: Result := CreateEnumerator;
-    else Result := Converter.CreateValue(PropertyValue);
+    else Result := Converter.CreateValue(DataMemberValue);
   end;
 end;
 
 class procedure TBluePrintSerializer.SetConverter(const ContentType: String; const Value: IBluePrintConverter);
 begin
   FConverters.AddOrSetValue(ContentType, Value);
+end;
+
+procedure TBluePrintSerializer.SetDataMemberValue(const Instance: TValue; const RttiDataMember: TRttiDataMember; const Value: TValue);
+begin
+  RttiDataMember.SetValue(GetInstancePointer(Instance), Value);
 end;
 
 { EInvalidContentTypeForConverter }
