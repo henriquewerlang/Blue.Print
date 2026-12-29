@@ -76,7 +76,11 @@ end;
 
 function TBluePrintJSONConverter.GetArrayItems(const SerializedValue: TValue): TArray<TValue>;
 begin
+  var JSONArray := SerializedValue.AsType<TJSONArray>;
+  Result := nil;
 
+  for var ArrayItem in JSONArray do
+    Result := Result + [ArrayItem];
 end;
 
 function TBluePrintJSONConverter.GetFields(const SerializedObject: TValue): TArray<TFieldInfo>;

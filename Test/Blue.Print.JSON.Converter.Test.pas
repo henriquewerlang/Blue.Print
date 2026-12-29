@@ -48,6 +48,10 @@ type
     procedure WhenConvertAJSONBoolMustReturnTheStringValueForTheBooleanValueHasExpected;
     [Test]
     procedure WhenCreateTheMainObjectMustCreateAJSONObjectHasExpected;
+    [Test]
+    procedure WhenGetTheArrayValuesMustReturnTheItemsOfTheArrayHasExpected;
+    [Test]
+    procedure TheArrayValueItemsMustBeLoadedWithTheArrayValues;
   end;
 
 implementation
@@ -76,6 +80,27 @@ begin
   Assert.AreEqual('MyField', Value.AsType<TJSONPair>.JsonString.Value);
 
   JSONObject.Free;
+end;
+
+procedure TBluePrintJSONConverterTest.TheArrayValueItemsMustBeLoadedWithTheArrayValues;
+begin
+  var Value := TJSONArray.Create;
+
+  Value.Add('abc');
+  Value.Add('abc');
+  Value.Add('abc');
+
+  var Items := FConverter.GetArrayItems(Value);
+
+  Assert.IsFalse(Items[0].IsEmpty);
+  Assert.IsFalse(Items[1].IsEmpty);
+  Assert.IsFalse(Items[2].IsEmpty);
+
+  Assert.AreEqual(TJSONString, Items[0].AsObject.ClassType);
+  Assert.AreEqual(TJSONString, Items[1].AsObject.ClassType);
+  Assert.AreEqual(TJSONString, Items[2].AsObject.ClassType);
+
+  Value.Free;
 end;
 
 procedure TBluePrintJSONConverterTest.TheCreatedPairMustBeAppendedInTheJSONObject;
@@ -183,6 +208,19 @@ begin
   Assert.AreEqual(TJSONObject, Value.AsObject.ClassType);
 
   Value.AsObject.Free;
+end;
+
+procedure TBluePrintJSONConverterTest.WhenGetTheArrayValuesMustReturnTheItemsOfTheArrayHasExpected;
+begin
+  var Value := TJSONArray.Create;
+
+  Value.Add('abc');
+  Value.Add('abc');
+  Value.Add('abc');
+
+  Assert.AreEqual(3, Length(FConverter.GetArrayItems(Value)));
+
+  Value.Free;
 end;
 
 procedure TBluePrintJSONConverterTest.WhenConvertAJSONBoolMustReturnTheStringValueForTheBooleanValueHasExpected;
