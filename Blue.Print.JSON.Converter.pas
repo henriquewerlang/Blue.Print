@@ -85,7 +85,11 @@ end;
 
 function TBluePrintJSONConverter.GetFields(const SerializedObject: TValue): TArray<TFieldInfo>;
 begin
+  var JSONObject := SerializedObject.AsType<TJSONObject>;
+  Result := nil;
 
+  for var Field in JSONObject do
+    Result := Result + [TFieldInfo.Create(Field.JsonString.Value, Field.JsonValue)];
 end;
 
 function TBluePrintJSONConverter.GetSerializedValueType(const SerializedValue: TValue): TSerializedValueType;

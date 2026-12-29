@@ -52,6 +52,12 @@ type
     procedure WhenGetTheArrayValuesMustReturnTheItemsOfTheArrayHasExpected;
     [Test]
     procedure TheArrayValueItemsMustBeLoadedWithTheArrayValues;
+    [Test]
+    procedure WhenGetFieldListFromAnObjectMustLoadAllFieldInTheList;
+    [Test]
+    procedure MustLoadTheFieldNameWhenGetTheFieldList;
+    [Test]
+    procedure MustLoadTheFieldValuesWhenGetTheFieldList;
   end;
 
 implementation
@@ -59,6 +65,44 @@ implementation
 uses System.JSON, System.Rtti, System.SysUtils, System.Classes;
 
 { TBluePrintJSONConverterTest }
+
+procedure TBluePrintJSONConverterTest.MustLoadTheFieldNameWhenGetTheFieldList;
+begin
+  var Value := TJSONObject.Create;
+
+  Value.AddPair('Field', 123);
+  Value.AddPair('Field2', 'abc');
+  Value.AddPair('Field3', True);
+
+  var Fields := FConverter.GetFields(Value);
+
+  Assert.AreEqual('Field', Fields[0].Key);
+  Assert.AreEqual('Field2', Fields[1].Key);
+  Assert.AreEqual('Field3', Fields[2].Key);
+
+  Value.Free;
+end;
+
+procedure TBluePrintJSONConverterTest.MustLoadTheFieldValuesWhenGetTheFieldList;
+begin
+  var Value := TJSONObject.Create;
+
+  Value.AddPair('Field', 123);
+  Value.AddPair('Field2', 'abc');
+  Value.AddPair('Field3', True);
+
+  var Fields := FConverter.GetFields(Value);
+
+  Assert.IsFalse(Fields[0].Value.IsEmpty);
+  Assert.IsFalse(Fields[1].Value.IsEmpty);
+  Assert.IsFalse(Fields[2].Value.IsEmpty);
+
+  Assert.AreEqual(TJSONNumber, Fields[0].Value.AsObject.ClassType);
+  Assert.AreEqual(TJSONString, Fields[1].Value.AsObject.ClassType);
+  Assert.AreEqual(TJSONTrue, Fields[2].Value.AsObject.ClassType);
+
+  Value.Free;
+end;
 
 procedure TBluePrintJSONConverterTest.Setup;
 begin
@@ -208,6 +252,19 @@ begin
   Assert.AreEqual(TJSONObject, Value.AsObject.ClassType);
 
   Value.AsObject.Free;
+end;
+
+procedure TBluePrintJSONConverterTest.WhenGetFieldListFromAnObjectMustLoadAllFieldInTheList;
+begin
+  var Value := TJSONObject.Create;
+
+  Value.AddPair('Field', 123);
+  Value.AddPair('Field2', 'abc');
+  Value.AddPair('Field3', True);
+
+  Assert.AreEqual(3, Length(FConverter.GetFields(Value)));
+
+  Value.Free;
 end;
 
 procedure TBluePrintJSONConverterTest.WhenGetTheArrayValuesMustReturnTheItemsOfTheArrayHasExpected;
