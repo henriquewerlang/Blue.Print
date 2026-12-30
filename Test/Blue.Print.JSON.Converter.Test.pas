@@ -74,6 +74,8 @@ type
     procedure WhenLoadTheValueFromAStreamMustReturnTheJSONValueHasExpected;
     [Test]
     procedure WhenLoadFromAStreamAndTheStreamTypeIsntABytesStreamMustCopyTheValueAndLoadTheJSONHasExpected;
+    [Test]
+    procedure WhenLoadAnInvalidJSONValueMustRaiseAnError;
   end;
 
 implementation
@@ -366,6 +368,21 @@ begin
   Assert.AreEqual(1234, Value.AsType<TJSONNumber>.AsInt);
 
   Value.AsObject.Free;
+end;
+
+procedure TBluePrintJSONConverterTest.WhenLoadAnInvalidJSONValueMustRaiseAnError;
+begin
+  var Stream := TMemoryStream.Create;
+
+  Stream.WriteData(AnsiChar('{'));
+
+  Assert.WillRaise(
+    procedure
+    begin
+      FConverter.LoadFromStream(Stream);
+    end, Exception);
+
+  Stream.Free;
 end;
 
 procedure TBluePrintJSONConverterTest.WhenLoadFromAStreamAndTheStreamTypeIsntABytesStreamMustCopyTheValueAndLoadTheJSONHasExpected;

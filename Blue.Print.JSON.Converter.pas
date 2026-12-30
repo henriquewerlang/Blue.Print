@@ -121,7 +121,7 @@ begin
   end;
 
   try
-    Result := TJSONValue.ParseJSONValue(ByteStream.Bytes, 0, ByteStream.Size);
+    Result := TJSONValue.ParseJSONValue(ByteStream.Bytes, 0, ByteStream.Size, [TJSONValue.TJSONParseOption.RaiseExc, TJSONValue.TJSONParseOption.IsUTF8]);
   finally
     ByteStreamCreated.Free;
   end;
