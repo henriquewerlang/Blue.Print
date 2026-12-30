@@ -885,7 +885,7 @@ end;
 
 procedure TOpenAPI30SchemaConverterTest.WhenTheContentTypeIsApplicationJSONMustLoadTheAttributeJSONInTheClassGenereted;
 begin
-  FDefinition.components.requestBodies.AddPatternProperty('MyBody').RequestBody.content.AddAdditionalProperties(CONTENTTYPE_APPLICATION_X_WWW_FORM_URLENCODED).schema.Schema.&type := OpenAPIDefinition.Schema.TTypeType.object;
+  FDefinition.components.requestBodies.AddPatternProperty('MyBody').RequestBody.content.AddAdditionalProperties(CONTENTTYPE_APPLICATION_JSON).schema.Schema.&type := OpenAPIDefinition.Schema.TTypeType.object;
 
   ImportDefinition;
 

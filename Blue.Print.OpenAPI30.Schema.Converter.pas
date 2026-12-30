@@ -28,6 +28,8 @@ type
     procedure LoadSchema(const Schema: TSchema);
   end;
 
+  TAttributeCreationFunction = reference to function (const TypeDefinition: TTypeCommonDefinition): TTypeAttributeDefinition;
+
 implementation
 
 uses REST.Types, System.Classes, Blue.Print.Serializer, Blue.Print.Types;
@@ -161,7 +163,7 @@ var
 
   function CreateRequestBodySchemaType(const ParentModule: TTypeClassDefinition; const TypeName: String; const RequestBodySchema: OpenAPIDefinition.RequestBody): TTypeDefinition;
 
-    function LoadContentMediaType(const ContentTypeName: String; const AttributeFunction: TFunc<TTypeCommonDefinition, TTypeAttributeDefinition>; var BodyType: TTypeDefinition): Boolean;
+    function LoadContentMediaType(const ContentTypeName: String; const AttributeFunction: TAttributeCreationFunction; var BodyType: TTypeDefinition): Boolean;
     begin
       BodyType := nil;
       Result := False;
@@ -174,15 +176,17 @@ var
         begin
           BodyType := CreateMediaSchemaType(Schema.MainClass, TypeName, ContentType.Value);
 
+          AttributeFunction(BodyType);
+
           Break;
         end;
       end;
     end;
 
   begin
-    if not LoadContentMediaType(CONTENTTYPE_APPLICATION_JSON, nil{Importer.CreateJSONAttribute}, Result)
-      and not LoadContentMediaType(CONTENTTYPE_MULTIPART_FORM_DATA, nil{Importer.CreateMultiPartFormDataAttribute}, Result)
-      and not LoadContentMediaType(CONTENTTYPE_APPLICATION_X_WWW_FORM_URLENCODED, nil{Importer.CreateFormURLEncodedAttribute}, Result) then
+    if not LoadContentMediaType(CONTENTTYPE_APPLICATION_JSON, Importer.CreateJSONAttribute, Result)
+      and not LoadContentMediaType(CONTENTTYPE_MULTIPART_FORM_DATA, Importer.CreateMultiPartFormDataAttribute, Result)
+      and not LoadContentMediaType(CONTENTTYPE_APPLICATION_X_WWW_FORM_URLENCODED, Importer.CreateFormURLEncodedAttribute, Result) then
       raise EInvalidContentType.Create(TypeName);
   end;
 

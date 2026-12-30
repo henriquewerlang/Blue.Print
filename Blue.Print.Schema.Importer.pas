@@ -573,12 +573,12 @@ type
     function CreateEnumeratorType(const ParentModule: TTypeModuleDefinition; const Name: String): TTypeEnumerationDefinition;
     function CreateFieldNameType(const PropertyDefinition: TTypePropertyDefinition; const FieldName: String): TTypeFieldNameAttribute;
     function CreateFlatAttribute(const TypeDefinition: TTypeCommonDefinition): TTypeFlatAttribute;
-    function CreateFormURLEncodedAttribute(const TypeDefinition: TTypeCommonDefinition): TTypeFormURLEncodedAttribute;
+    function CreateFormURLEncodedAttribute(const TypeDefinition: TTypeCommonDefinition): TTypeAttributeDefinition;
     function CreateGetAttribute(const MethodDefinition: TTypeMethodDefinition): TTypeGetAttribute;
     function CreateHeaderValueAttribute(const ParameterDefinition: TTypeParameterDefinition; const HeaderName: String): TTypeHeaderValueAttribute;
     function CreateInterfaceType(const ParentModule: TTypeUnitDefinition; const Name: String): TTypeInterfaceDefinition;
     function CreateJSONAttribute(const TypeDefinition: TTypeCommonDefinition): TTypeAttributeDefinition;
-    function CreateMultiPartFormDataAttribute(const TypeDefinition: TTypeCommonDefinition): TTypeMultiPartFormDataAttribute;
+    function CreateMultiPartFormDataAttribute(const TypeDefinition: TTypeCommonDefinition): TTypeAttributeDefinition;
     function CreateOptionsAttribute(const MethodDefinition: TTypeMethodDefinition): TTypeOptionsAttribute;
     function CreateParameter(const MethodDefinition: TTypeMethodDefinition; const Name: String; const ParameterType: TTypeDefinition): TTypeParameterDefinition;
     function CreatePatchAttribute(const MethodDefinition: TTypeMethodDefinition): TTypePatchAttribute;
@@ -717,7 +717,7 @@ begin
   Result := CreateTypeAttribute<TTypeFlatAttribute>(TypeDefinition);
 end;
 
-function TSchemaImporter.CreateFormURLEncodedAttribute(const TypeDefinition: TTypeCommonDefinition): TTypeFormURLEncodedAttribute;
+function TSchemaImporter.CreateFormURLEncodedAttribute(const TypeDefinition: TTypeCommonDefinition): TTypeAttributeDefinition;
 begin
   Result := CreateTypeAttribute<TTypeFormURLEncodedAttribute>(TypeDefinition);
 end;
@@ -744,7 +744,7 @@ begin
   Result := CreateTypeAttribute<TTypeJSONAttribute>(TypeDefinition);
 end;
 
-function TSchemaImporter.CreateMultiPartFormDataAttribute(const TypeDefinition: TTypeCommonDefinition): TTypeMultiPartFormDataAttribute;
+function TSchemaImporter.CreateMultiPartFormDataAttribute(const TypeDefinition: TTypeCommonDefinition): TTypeAttributeDefinition;
 begin
   Result := CreateTypeAttribute<TTypeMultiPartFormDataAttribute>(TypeDefinition);
 end;
