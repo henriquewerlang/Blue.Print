@@ -364,7 +364,7 @@ function TOpenAPI30SchemaConverter.LoadDefinition(const Schema: TSchema): OpenAP
   end;
 
 begin
-  var Stream := TStringStream.Create(Schema.SchemaText);
+  var Stream := TStringStream.Create(Schema.SchemaText, TEncoding.UTF8);
 
   Result := GetSerializer.Deserialize(CONTENTTYPE_APPLICATION_JSON, TypeInfo(OpenAPIDefinition), Stream).AsType<OpenAPIDefinition>;
 
